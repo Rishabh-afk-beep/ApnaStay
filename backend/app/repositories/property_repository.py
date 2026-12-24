@@ -119,6 +119,43 @@ def fallback_property_counts() -> Dict[str, int]:
     return {"total_properties": total, "live_properties": live, "pending_properties": pending}
 
 
+# Edits to what students see or how they make contact go back to an admin.
+# Price, availability, room options and amenities stay instant.
+_REVIEWED_FIELDS = (
+    "title",
+    "property_type",
+    "primary_college_id",
+    "description",
+    "address_text",
+    "latitude",
+    "longitude",
+    "nearby_landmarks",
+    "rules",
+    "food_menu",
+    "cover_image_url",
+    "image_urls",
+    "video_tour_url",
+    "owner_contact",
+    "owner_whatsapp",
+    "metadata",
+)
+
+
+def _comparable(value: Any) -> Any:
+    """Treat unset, empty and False alike, so re-saving an unchanged form is not a change."""
+    if isinstance(value, dict):
+        value = {k: v for k, v in value.items() if v}
+    return value or None
+
+
+def _send_back_for_review(current: Dict[str, Any], patch: Dict[str, Any]) -> None:
+    if current.get("approval_status") != "approved":
+        return
+    if any(f in patch and _comparable(patch[f]) != _comparable(current.get(f)) for f in _REVIEWED_FIELDS):
+        patch["approval_status"] = "pending"
+        patch["visibility_status"] = "hidden"
+
+
 class PropertyRepository:
     @staticmethod
     def _normalize_common(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -222,40 +259,6 @@ class PropertyRepository:
 
     def _to_firestore_dict(self, data: Dict[str, Any]) -> Dict[str, Any]:
         return data.copy()
-
-    def search_live(
-        self, primary_college_id: str, property_type: Optional[str] = None, gender: Optional[str] = None
-    ) -> List[PropertyCard]:
-        client = get_firestore_client()
-        if client is None:
-            items = [
-                dict(item)
-                for item in _FALLBACK_PROPERTIES.values()
-                if item.get("primary_college_id") == primary_college_id
-                and item.get("visibility_status", "hidden") == "live"
-            ]
-            if property_type:
-                items = [i for i in items if i.get("property_type") == property_type]
-            if gender and gender != "any":
-                items = [i for i in items if i.get("gender") in (gender, "any", None)]
-            return [self._to_card(i) for i in items]
-
-        query = (
-            client.collection("properties")
-            .where(filter=firestore_v1.FieldFilter("visibility_status", "==", "live"))
-            .where(filter=firestore_v1.FieldFilter("primary_college_id", "==", primary_college_id))
-        )
-        docs = list(query.stream())
-
-        results = []
-        for doc in docs:
-            data = doc.to_dict()
-            if property_type and data.get("property_type") != property_type:
-                continue
-            if gender and gender != "any" and data.get("gender") not in (gender, "any", None):
-                continue
-            results.append(self._to_card(data))
-        return results
 
     def search_all_live(
         self, property_type: Optional[str] = None, gender: Optional[str] = None
@@ -424,6 +427,7 @@ class PropertyRepository:
             if computed is not None:
                 patch["distance_km"] = computed
 
+            _send_back_for_review(current, patch)
             patch["updated_at"] = self._now_iso()
             ref.update(patch)
             current.update(patch)
@@ -440,6 +444,7 @@ class PropertyRepository:
         if computed is not None:
             patch["distance_km"] = computed
 
+        _send_back_for_review(current, patch)
         patch["updated_at"] = self._now_iso()
         current.update(patch)
         _FALLBACK_PROPERTIES[property_id] = current

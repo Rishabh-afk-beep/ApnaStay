@@ -1,11 +1,11 @@
 import logging
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, get_verified_email
 from app.core.config import get_settings
 from app.models.schemas.user import UserProfile, UserRole, UserStatus, VerificationState
 from app.repositories.user_repository import UserRepository
@@ -34,6 +34,7 @@ class RegisterResponse(BaseModel):
 @router.post("/register")
 def register_user(
     payload: RegisterRequest,
+    verified_email: Annotated[str | None, Depends(get_verified_email)],
     user: UserProfile = Depends(get_current_user),
 ) -> RegisterResponse:
     """
@@ -65,13 +66,10 @@ def register_user(
             detail={"code": "COLLEGE_REQUIRED", "message": "Students must select a college"},
         )
 
-    # Admin whitelist enforcement
+    # Admin whitelist enforcement — trusts only the verified email in the signed token
     if payload.role == UserRole.admin:
-        existing_email = existing.email if existing else None
-        user_email = (payload.email or user.email or existing_email or "").strip().lower()
-        allowed = get_settings().admin_emails()
-        logger.info("[Admin Register] Checking authorization for '%s'", user_email)
-        if not user_email or user_email not in allowed:
+        if not verified_email or verified_email not in get_settings().admin_emails():
+            logger.warning("[Admin Register] Denied for uid %s", user.uid)
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
                 detail={
@@ -95,7 +93,7 @@ def register_user(
         status=UserStatus.active,
         name=payload.name,
         phone=payload.phone or user.phone,
-        email=payload.email or user.email,
+        email=verified_email if payload.role == UserRole.admin else payload.email or user.email,
         college_id=payload.college_id,
         verification_state=verification,
         created_at=existing.created_at if existing and existing.created_at else now,

@@ -45,6 +45,23 @@ def get_optional_user(
     )
 
 
+def get_verified_email(
+    authorization: Annotated[str | None, Header()] = None,
+) -> str | None:
+    """Email the identity provider has verified for this caller.
+
+    Read from the signed token only. Profile and request-body emails are user-editable,
+    so they must never be used for authorization decisions.
+    """
+    token = (authorization or "").replace("Bearer ", "").strip()
+    if not token:
+        return None
+    claims = verify_firebase_token(token)
+    if claims.get("email_verified") is not True:
+        return None
+    return str(claims.get("email") or "").strip().lower() or None
+
+
 def get_current_user(
     user: Annotated[UserProfile | None, Depends(get_optional_user)],
 ) -> UserProfile:

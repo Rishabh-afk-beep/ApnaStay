@@ -16,6 +16,7 @@ export function HomePage() {
     gender: undefined as string | undefined,
     budgetMin: undefined as number | undefined,
     budgetMax: undefined as number | undefined,
+    availabilityStatus: undefined as string | undefined,
     amenities: undefined as string[] | undefined,
     sort: "nearest",
   });
@@ -30,6 +31,7 @@ export function HomePage() {
         gender: filters.gender,
         budget_min: filters.budgetMin,
         budget_max: filters.budgetMax,
+        availability_status: filters.availabilityStatus,
         amenities: filters.amenities,
         sort: filters.sort,
         page: 1,
@@ -71,6 +73,7 @@ export function HomePage() {
             gender: v.gender,
             budgetMin: v.budgetMin,
             budgetMax: v.budgetMax,
+            availabilityStatus: v.availabilityStatus,
             amenities: v.amenities,
             sort: v.sort || "nearest",
           })} />

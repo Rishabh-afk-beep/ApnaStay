@@ -39,10 +39,14 @@ export function getApiToken() {
   return _token;
 }
 
+// Which account each request was sent for, so a retry never crosses accounts
+const requestUsers = new WeakMap<object, string | undefined>();
+
 api.interceptors.request.use((config) => {
   if (_token) {
     config.headers.Authorization = `Bearer ${_token}`;
   }
+  requestUsers.set(config, auth?.currentUser?.uid);
   return config;
 });
 
@@ -52,9 +56,12 @@ api.interceptors.response.use(
     const originalRequest = error.config;
     if (error.response?.status === 401 && originalRequest && !originalRequest._retry) {
       originalRequest._retry = true;
+      const sentFor = requestUsers.get(originalRequest);
       try {
         if (auth.currentUser) {
-          const newToken = await auth.currentUser.getIdToken(true);
+          const user = auth.currentUser;
+          const newToken = await user.getIdToken(true);
+          if (auth.currentUser !== user || sentFor !== user.uid) return Promise.reject(error);
           setApiToken(newToken);
           originalRequest.headers.Authorization = `Bearer ${newToken}`;
           return api(originalRequest);
@@ -144,6 +151,7 @@ export async function getCollege(collegeId: string): Promise<CollegeOut> {
 // ── Public Properties ─────────────────────────────────────────────
 
 export async function searchProperties(params: {
+  city?: string;
   college_id?: string;
   radius_km?: number;
   property_type?: string;
@@ -156,7 +164,7 @@ export async function searchProperties(params: {
   page?: number;
   limit?: number;
 }): Promise<PaginatedResponse<PropertyCard>> {
-  const res = await api.get<PaginatedResponse<PropertyCard>>("/properties/search", { params });
+  const res = await api.get<PaginatedResponse<PropertyCard>>("/properties/search", { params, paramsSerializer: { indexes: null } });
   return res.data;
 }
 

@@ -1,10 +1,23 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+
+// Vercel serves 404.html with a real 404 status for paths vercel.json does not rewrite
+const notFoundPage: Plugin = {
+  name: "not-found-page",
+  enforce: "post",
+  generateBundle(_options, bundle) {
+    const index = bundle["index.html"];
+    if (index?.type === "asset") {
+      this.emitFile({ type: "asset", fileName: "404.html", source: index.source });
+    }
+  },
+};
 
 export default defineConfig({
   plugins: [
     react(),
+    notFoundPage,
     VitePWA({
       registerType: "prompt",
       includeAssets: ["icon.svg"],

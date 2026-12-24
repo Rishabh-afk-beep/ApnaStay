@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Fragment, createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   GoogleAuthProvider,
   RecaptchaVerifier,
@@ -11,7 +12,7 @@ import {
   sendPasswordResetEmail,
   type ConfirmationResult,
   type User,
-} from "firebase/auth";
+} from "@firebase/auth";
 
 import { auth, isFirebaseConfigured } from "../auth/firebase";
 import { getMe, registerUser, setApiToken } from "./api";
@@ -43,6 +44,7 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
@@ -56,30 +58,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     try {
+      let generation = 0;
       const unsubscribe = onAuthStateChanged(auth, async (user) => {
-        setFirebaseUser(user);
-        if (user) {
-          const token = await user.getIdToken();
-          setApiToken(token);
-          try {
+        const current = ++generation;
+        setLoading(true);
+        setProfile(null);
+        setFirebaseUser(null);
+        setApiToken("");
+        if (user || current > 1) queryClient.clear();
+        try {
+          if (user) {
+            const token = await user.getIdToken();
+            if (current !== generation) return;
+            setApiToken(token);
+            setFirebaseUser(user);
             const me = await getMe();
-            setProfile(me);
-          } catch {
-            // User authenticated but not registered yet — that's ok
-            setProfile(null);
+            if (current === generation) setProfile(me);
           }
-        } else {
-          setApiToken("");
-          setProfile(null);
+        } catch {
+          if (current === generation) setProfile(null);
+        } finally {
+          if (current === generation) setLoading(false);
         }
-        setLoading(false);
       });
-      return unsubscribe;
+      return () => { generation++; unsubscribe(); };
     } catch (err) {
       console.warn("[NearMyColleges] Auth listener failed:", err);
       setLoading(false);
     }
-  }, []);
+  }, [queryClient]);
 
   const sendOtp = async (phone: string) => {
     if (!isFirebaseConfigured) throw new Error("Firebase not configured");
@@ -112,6 +119,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const register = useCallback(async (role: string, name: string, extra?: { phone?: string; email?: string; college_id?: string }) => {
     if (!firebaseUser) throw new Error("Must be signed in first");
     const token = await firebaseUser.getIdToken();
+    if (auth.currentUser !== firebaseUser) return;
     setApiToken(token);
     await registerUser({
       role,
@@ -123,19 +131,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     // Force-refresh the Firebase ID token so new custom claims (role) take effect
     const freshToken = await firebaseUser.getIdToken(true);
+    if (auth.currentUser !== firebaseUser) return;
     setApiToken(freshToken);
 
     // Now fetch profile with the refreshed token
     try {
       const me = await getMe();
-      setProfile(me);
+      if (auth.currentUser === firebaseUser) setProfile(me);
     } catch {
-      setProfile(null);
+      if (auth.currentUser === firebaseUser) setProfile(null);
     }
   }, [firebaseUser]);
 
   const logout = async () => {
-    try { await signOut(auth); } catch { /* ignore */ }
+    await signOut(auth);
+    queryClient.clear();
     setApiToken("");
     setProfile(null);
     setFirebaseUser(null);
@@ -148,12 +158,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refreshProfile = async () => {
     if (firebaseUser) {
       const token = await firebaseUser.getIdToken(true);
+      if (auth.currentUser !== firebaseUser) return;
       setApiToken(token);
       try {
         const me = await getMe();
-        setProfile(me);
+        if (auth.currentUser === firebaseUser) setProfile(me);
       } catch {
-        setProfile(null);
+        if (auth.currentUser === firebaseUser) setProfile(null);
       }
     }
   };
@@ -176,7 +187,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         refreshProfile,
       }}
     >
-      {children}
+      <Fragment key={firebaseUser?.uid ?? "guest"}>{children}</Fragment>
     </AuthContext.Provider>
   );
 }

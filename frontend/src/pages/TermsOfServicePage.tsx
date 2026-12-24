@@ -199,7 +199,7 @@ export function TermsOfServicePage() {
 
           <Section id="termination" title="11. Account Termination">
             <p>
-              We reserve the right to suspend or terminate your account at any time, with or without notice, if you violate these Terms. You may also delete your account at any time from your Profile settings page. Upon termination, your right to use the Platform ceases immediately.
+              We reserve the right to suspend or terminate your account at any time, with or without notice, if you violate these Terms. You may ask us to delete your account at any time using the contact details below. Upon termination, your right to use the Platform ceases immediately.
             </p>
           </Section>
 

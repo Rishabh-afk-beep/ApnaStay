@@ -3,12 +3,32 @@ import { Link } from "react-router-dom";
 
 const COOKIE_CONSENT_KEY = "nmc_cookie_consent";
 
+function enableAnalytics() {
+  const id = "G-E71Q1LTXJQ";
+  if (document.getElementById("nmc-analytics")) return;
+  const analytics = window as Window & { dataLayer?: unknown[] };
+  const queue = analytics.dataLayer ??= [];
+  function gtag(_command: string, _value: Date | string) {
+    // The Google tag consumes arguments objects from its command queue.
+    // eslint-disable-next-line prefer-rest-params -- gtag expects an Arguments command.
+    queue.push(arguments);
+  }
+  gtag("js", new Date());
+  gtag("config", id);
+  const script = document.createElement("script");
+  script.id = "nmc-analytics";
+  script.async = true;
+  script.src = "https://www.googletagmanager.com/gtag/js?id=" + id;
+  document.head.appendChild(script);
+}
+
 export function CookieConsent() {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
     const consent = localStorage.getItem(COOKIE_CONSENT_KEY);
-    if (!consent) {
+    if (consent === "accepted") enableAnalytics();
+    if (consent !== "accepted" && consent !== "declined") {
       // Show banner after a short delay so it doesn't flash on first paint
       const timer = setTimeout(() => setVisible(true), 1500);
       return () => clearTimeout(timer);
@@ -17,6 +37,7 @@ export function CookieConsent() {
 
   const handleAccept = () => {
     localStorage.setItem(COOKIE_CONSENT_KEY, "accepted");
+    enableAnalytics();
     setVisible(false);
   };
 

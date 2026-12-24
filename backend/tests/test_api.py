@@ -212,3 +212,217 @@ def test_warm_endpoint_and_swr_cache(client: TestClient):
     assert stale_val == {"count": 99}
     assert calls == 1
     cache.delete("test:swr:key")
+
+
+def test_search_city_and_multiple_amenities(client):
+    url = "/api/v1/properties/search"
+    assert client.get(url, params={"city": "Warangal"}).json()["total"] == 0
+    response = client.get(url, params={"city": "Hyderabad", "amenities": ["wifi", "parking"]})
+    assert response.status_code == 200
+    assert [p["property_id"] for p in response.json()["items"]] == ["p2"]
+    assert client.get(url, params={"amenities": "gym", "city": "Warangal"}).json()["total"] == 0
+
+
+def test_invalid_inquiries_are_rejected(client):
+    for name, phone in [("   ", "9000000000"), ("Student", ""), ("Student", "wrong")]:
+        assert client.post("/api/v1/properties/p1/inquiries", json={"name": name, "phone": phone}).status_code == 422
+
+
+def test_production_storage_failure(client, monkeypatch):
+    from app.repositories import firestore_client
+    from firebase_admin import firestore
+
+    def unavailable():
+        raise ValueError("missing credentials")
+
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    monkeypatch.setattr(firestore_client, "_firestore_client", None)
+    monkeypatch.setattr(firestore, "client", unavailable)
+    assert client.get("/api/v1/health/ready").status_code == 503
+    assert client.post("/api/v1/properties/p1/inquiries", json={"name": "Student", "phone": "9000000000"}).status_code == 503
+
+
+def test_readiness_checks_storage_connectivity(client, monkeypatch):
+    from unittest.mock import Mock
+    from google.api_core.exceptions import ServiceUnavailable
+    from app.api.v1.endpoints import health
+
+    storage = Mock()
+    monkeypatch.setattr(health, "get_firestore_client", lambda: storage)
+    probe = storage.collection.return_value.document.return_value.get
+    assert client.get("/api/v1/health/ready").json() == {"status": "ready", "storage": "firestore"}
+    probe.assert_called_once_with(retry=None, timeout=3)
+    probe.side_effect = ServiceUnavailable("offline")
+    assert client.get("/api/v1/health/ready").status_code == 503
+    assert client.get("/api/v1/health").status_code == 200
+
+
+def test_inquiry_phone_separators_are_normalized(client):
+    response = client.post(
+        "/api/v1/properties/p1/inquiries", json={"name": " Student ", "phone": "+91 98765-43210"}
+    )
+    assert response.status_code == 200
+    assert response.json()["phone"] == "+919876543210"
+    assert response.json()["name"] == "Student"
+
+
+def test_inquiry_notification_never_logs_contact_details(monkeypatch, caplog):
+    import sys
+    from app.services.notification_service import send_inquiry_notification
+
+    args = ("+919111111111", "Green Nest PG", "Asha Student", "+919222222222", "private message")
+    caplog.set_level("DEBUG")
+    send_inquiry_notification(*args)
+    for key in ("TWILIO_ACCOUNT_SID", "TWILIO_AUTH_TOKEN", "TWILIO_FROM_NUMBER"):
+        monkeypatch.setenv(key, "x")
+    monkeypatch.setitem(sys.modules, "twilio", None)  # force the delivery-failure path
+    send_inquiry_notification(*args)
+    assert len(caplog.records) == 2
+    for secret in ("9111111111", "9222222222", "Asha", "private message"):
+        assert secret not in caplog.text
+
+
+def test_dev_tokens_are_rejected_in_production(client, monkeypatch):
+    from firebase_admin import auth as firebase_auth
+
+    def reject(token):
+        raise ValueError("not a Firebase token")
+
+    monkeypatch.setattr(firebase_auth, "verify_id_token", reject)
+    headers = {"Authorization": f"Bearer {_dev_token('admin1', 'admin')}"}
+    assert client.get("/api/v1/admin/listings/pending", headers=headers).status_code == 200
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    assert client.get("/api/v1/admin/listings/pending", headers=headers).status_code == 401
+
+
+def test_admin_registration_only_trusts_verified_token_email(client, monkeypatch):
+    from firebase_admin import auth as firebase_auth
+
+    monkeypatch.setattr(firebase_auth, "set_custom_user_claims", lambda *args: None)
+    allowed = "boss@example.com"
+    monkeypatch.setattr(get_settings(), "admin_allowed_emails", allowed)
+
+    def register(uid, claims, role="admin", **extra):
+        token = jwt.encode(
+            {"uid": uid, "role": "student", "exp": datetime.now(timezone.utc) + timedelta(hours=1), **claims},
+            get_settings().dev_auth_secret,
+            algorithm="HS256",
+        )
+        return client.post(
+            "/api/v1/auth/register",
+            json={"role": role, "name": "Someone", "email": allowed, **extra},
+            headers={"Authorization": f"Bearer {token}"},
+        ).status_code
+
+    attacker = {"email": "attacker@example.com", "email_verified": True}
+    # Claiming an allowlisted email in the request body must not grant admin
+    assert register("atk1", attacker) == 403
+    # ...nor storing it on a student profile first and upgrading afterwards
+    assert register("atk2", attacker, role="student", college_id="sample-college-1") == 200
+    assert register("atk2", attacker) == 403
+    # ...nor signing up with that address without proving ownership of it
+    assert register("atk3", {"email": allowed, "email_verified": False}) == 403
+    assert register("boss", {"email": allowed, "email_verified": True}) == 200
+
+
+def _auth(uid: str, role: str) -> dict:
+    return {"Authorization": f"Bearer {_dev_token(uid, role)}"}
+
+
+def _live_listing(client, **extra) -> str:
+    created = client.post(
+        "/api/v1/owner/properties",
+        headers=_auth("owner_demo", "owner"),
+        json={
+            "title": "Reviewed PG",
+            "property_type": "pg",
+            "primary_college_id": "sample-college-1",
+            "address_text": "1 Campus Lane",
+            "latitude": 17.386,
+            "longitude": 78.487,
+            "rent_min": 6000,
+            "rent_max": 8000,
+            "security_deposit": 5000,
+            **extra,
+        },
+    )
+    assert created.status_code == 200
+    property_id = created.json()["property_id"]
+    approved = client.patch(f"/api/v1/admin/properties/{property_id}/approve", headers=_auth("admin_demo", "admin"))
+    assert approved.status_code == 200
+    return property_id
+
+
+def test_editing_an_approved_listing(client):
+    property_id = _live_listing(client, metadata={"gate_timing": "10 PM", "lift": False})
+    url, owner = f"/api/v1/owner/properties/{property_id}", _auth("owner_demo", "owner")
+
+    def edit(**patch):
+        body = client.patch(url, headers=owner, json=patch).json()
+        return body["approval_status"], body["visibility_status"]
+
+    # Price, availability and re-saving unchanged details stay live
+    assert edit(rent_min=6500, availability_status="occupied", amenities=["wifi"]) == ("approved", "live")
+    assert edit(title="Reviewed PG", rules="", metadata={"gate_timing": "10 PM"}) == ("approved", "live")
+    assert client.get(f"/api/v1/properties/{property_id}").status_code == 200
+    # Anything students rely on is hidden until an admin approves it again
+    assert edit(title="Something else entirely") == ("pending", "hidden")
+    assert client.get(f"/api/v1/properties/{property_id}").status_code == 404
+    listed = client.get("/api/v1/properties/search", params={"limit": 50}).json()["items"]
+    assert property_id not in [p["property_id"] for p in listed]
+    assert edit(rent_min=7000) == ("pending", "hidden")
+
+
+def test_listing_video_link_must_be_a_web_url(client):
+    property_id = _live_listing(client, video_tour_url="youtu.be/abc")
+    url, owner = f"/api/v1/owner/properties/{property_id}", _auth("owner_demo", "owner")
+    assert client.get(f"/api/v1/properties/{property_id}").json()["video_tour_url"] == "https://youtu.be/abc"
+    for bad in ("javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,x"):
+        assert client.patch(url, headers=owner, json={"video_tour_url": bad}).status_code == 422
+
+
+def test_reviews_count_once_per_person_and_never_from_the_owner(client):
+    property_id = _live_listing(client)
+    url = f"/api/v1/properties/{property_id}/reviews"
+    assert client.post(url, headers=_auth("owner_demo", "owner"), json={"rating": 5}).status_code == 403
+    for rating in (5, 5, 1):
+        assert client.post(url, headers=_auth("rev1", "student"), json={"rating": rating}).status_code == 200
+    assert client.post(url, headers=_auth("rev2", "student"), json={"rating": 4}).status_code == 200
+    assert len(client.get(url).json()) == 2
+    detail = client.get(f"/api/v1/properties/{property_id}").json()
+    assert (detail["review_count"], detail["rating_avg"]) == (2, 2.5)
+
+
+def test_inquiries_are_rate_limited_per_caller(client):
+    url, body = "/api/v1/properties/p1/inquiries", {"name": "Student", "phone": "9000000000"}
+    guest = {"cf-connecting-ip": "203.0.113.1"}
+    assert [client.post(url, json=body, headers=guest).status_code for _ in range(10)] == [200] * 10
+    # A forged x-forwarded-for does not get around the limit
+    blocked = client.post(url, json=body, headers={**guest, "x-forwarded-for": "198.51.100.7"})
+    assert blocked.status_code == 429
+    assert int(blocked.headers["retry-after"]) > 0
+    # Other visitors and signed-in students on the same network are unaffected
+    assert client.post(url, json=body, headers={"cf-connecting-ip": "203.0.113.2"}).status_code == 200
+    assert client.post(url, json=body, headers={**guest, **_auth("rate1", "student")}).status_code == 200
+
+
+def test_hidden_listings_accept_no_inquiries_or_reviews(client):
+    property_id = _live_listing(client)
+    client.patch(f"/api/v1/admin/properties/{property_id}/hide", headers=_auth("admin_demo", "admin"))
+    inquiry = client.post(f"/api/v1/properties/{property_id}/inquiries", json={"name": "S", "phone": "9000000000"})
+    review = client.post(f"/api/v1/properties/{property_id}/reviews", headers=_auth("hid1", "student"), json={"rating": 1})
+    assert (inquiry.status_code, review.status_code) == (404, 404)
+
+
+def test_search_is_bounded_and_reads_the_database_once(client, monkeypatch):
+    from app.repositories.property_repository import PropertyRepository
+
+    url = "/api/v1/properties/search"
+    for bad in ("limit=1000000", "limit=0", "page=0", "radius_km=-1", "budget_min=-5"):
+        assert client.get(f"{url}?{bad}").status_code == 422
+    reads = []
+    original = PropertyRepository.search_all_live
+    monkeypatch.setattr(PropertyRepository, "search_all_live", lambda self: reads.append(1) or original(self))
+    for budget in range(30):
+        assert client.get(url, params={"budget_min": budget}).status_code == 200
+    assert len(reads) == 1

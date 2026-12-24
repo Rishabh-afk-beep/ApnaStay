@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Home, MapPin, User, Utensils, Star, Flame, Sparkles } from "lucide-react";
 
@@ -43,9 +43,6 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
     });
   };
 
-  const handleCardClick = () => {
-    navigate(`/properties/${listing.property_id}`);
-  };
 
   const handleShortlistClick = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -58,12 +55,8 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
 
   return (
     <article
-      className="glass-card group overflow-hidden cursor-pointer"
+      className="relative glass-card group overflow-hidden cursor-pointer"
       onMouseEnter={handlePrefetch}
-      onClick={handleCardClick}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => e.key === "Enter" && handleCardClick()}
     >
       {/* Image */}
       {listing.cover_image_url ? (
@@ -84,13 +77,14 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
           <button
             onClick={handleShortlistClick}
             disabled={shortlistMutation.isPending}
-            className={`absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-lg transition-all duration-300 hover:scale-110 active:scale-95 ${shortlisted ? "animate-heart-pop text-red-500 scale-105" : "text-white"}`}
+            className={`absolute z-10 right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-lg transition-all duration-300 hover:scale-110 active:scale-95 ${shortlisted ? "animate-heart-pop text-red-500 scale-105" : "text-white"}`}
             style={{
               background: "var(--glass-bg)",
               backdropFilter: "blur(12px)",
               border: "1px solid rgba(255,255,255,0.2)",
             }}
-            aria-label="Toggle shortlist"
+            aria-label={`Toggle shortlist for ${listing.title}`}
+            aria-pressed={shortlisted}
           >
             <Heart className={`w-5 h-5 ${shortlisted ? "fill-current" : ""}`} />
           </button>
@@ -104,14 +98,14 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
           ) : listing.rating_avg >= 4.5 && listing.review_count >= 2 ? (
             <span
               className="absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm"
-              style={{ background: "var(--success)", color: "var(--on-primary)" }}
+              style={{ background: "var(--success)", color: "#000000" }}
             >
               <Star className="w-3 h-3 inline mr-1 fill-current" /> Top Rated
             </span>
           ) : listing.review_count >= 5 ? (
             <span
               className="absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm"
-              style={{ background: "var(--error)", color: "var(--on-primary)" }}
+              style={{ background: "var(--error)", color: "#ffffff" }}
             >
               <Flame className="w-3 h-3 inline mr-1 fill-current" /> High Demand
             </span>
@@ -135,13 +129,14 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
           <button
             onClick={handleShortlistClick}
             disabled={shortlistMutation.isPending}
-            className={`absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-lg transition-all duration-300 hover:scale-110 active:scale-95 ${shortlisted ? "animate-heart-pop text-red-500 scale-105" : "text-white"}`}
+            className={`absolute z-10 right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full text-lg transition-all duration-300 hover:scale-110 active:scale-95 ${shortlisted ? "animate-heart-pop text-red-500 scale-105" : "text-white"}`}
             style={{
               background: "var(--glass-bg)",
               backdropFilter: "blur(12px)",
               border: "1px solid var(--glass-border)",
             }}
-            aria-label="Toggle shortlist"
+            aria-label={`Toggle shortlist for ${listing.title}`}
+            aria-pressed={shortlisted}
           >
             <Heart className={`w-5 h-5 ${shortlisted ? "fill-current" : ""}`} />
           </button>
@@ -155,14 +150,14 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
           ) : listing.rating_avg >= 4.5 && listing.review_count >= 2 ? (
             <span
               className="absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm"
-              style={{ background: "var(--success)", color: "var(--on-primary)" }}
+              style={{ background: "var(--success)", color: "#000000" }}
             >
               <Star className="w-3 h-3 inline mr-1 fill-current" /> Top Rated
             </span>
           ) : listing.review_count >= 5 ? (
             <span
               className="absolute left-3 top-3 rounded-full px-3 py-1.5 text-xs font-bold shadow-sm"
-              style={{ background: "var(--error)", color: "var(--on-primary)" }}
+              style={{ background: "var(--error)", color: "#ffffff" }}
             >
               <Flame className="w-3 h-3 inline mr-1 fill-current" /> High Demand
             </span>
@@ -182,7 +177,7 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
       <div className="p-5">
         <div className="mb-2 flex items-start justify-between gap-2">
           <h3 className="text-lg font-black leading-tight" style={{ color: "var(--on-surface)" }}>
-            {listing.title}
+            <Link to={`/properties/${listing.property_id}`} className="after:absolute after:inset-0">{listing.title}</Link>
           </h3>
           <span className="badge badge-amber flex-shrink-0">
             {listing.property_type.replace(/_/g, " ")}

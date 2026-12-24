@@ -4,6 +4,7 @@ services:
     runtime: python
     rootDir: backend
     plan: free
+    healthCheckPath: /api/v1/health
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     envVars:
@@ -20,7 +21,7 @@ services:
       - key: DEV_AUTH_ENABLED
         value: "false"
       - key: ADMIN_ALLOWED_EMAILS
-        value: "ashrafmaliknadaf5@gmail.com,ranjanrishabh2004@gmail.com,rishabhl.23.beis@acharya.ac.in,ashrafbusiness05@gmail.com"
+        sync: false
       - key: CLOUDINARY_CLOUD_NAME
         sync: false
       - key: CLOUDINARY_API_KEY

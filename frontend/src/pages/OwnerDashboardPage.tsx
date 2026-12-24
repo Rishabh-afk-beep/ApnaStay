@@ -147,7 +147,8 @@ export function OwnerDashboardPage() {
   const toggleAmenity = (key: string) => {
     setSelectedAmenities((prev) => {
       const next = new Set(prev);
-      next.has(key) ? next.delete(key) : next.add(key);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
       return next;
     });
   };
@@ -1186,6 +1187,12 @@ export function OwnerDashboardPage() {
                 ? (updateMutation.isPending ? "Saving changes…" : "💾 Save Changes")
                 : (createMutation.isPending ? "Submitting listing…" : `🚀 Submit ${typeLabel(form.property_type)} for Review`)}
             </button>
+            {editingPropertyId && (
+              <p className="mt-3 text-sm" style={{ color: "var(--on-surface-variant)" }}>
+                Price, availability, room and amenity changes go live immediately. Changing anything else, such as the
+                title, description, photos, address or contact details, hides the listing until an admin approves it.
+              </p>
+            )}
 
             {(createMutation.isError || updateMutation.isError) && (
               <p className="text-sm text-center" style={{ color: "var(--error)" }}>
@@ -1356,8 +1363,8 @@ export function OwnerDashboardPage() {
                     <a
                       href={`https://wa.me/?text=${encodeURIComponent(`Check out this property on NearMyColleges: ${item.title} — ₹${item.rent_min.toLocaleString()}/mo. See more at https://nearmycolleges.in`)}`}
                       target="_blank" rel="noopener noreferrer"
-                      className="rounded-full px-3 py-1.5 text-xs font-bold transition-colors"
-                      style={{ background: "rgba(34,197,94,0.1)", color: "#16a34a" }}>
+                      className="rounded-full px-3 py-1.5 text-xs font-bold transition-colors text-green-800 dark:text-green-400"
+                      style={{ background: "rgba(34,197,94,0.1)" }}>
                       📤 Share
                     </a>
                     <button

@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
 
@@ -38,22 +38,60 @@ type FilterState = {
   sort: string;
 };
 
-export function DiscoverPage() {
-  const location = useLocation();
-  const [filters, setFilters] = useState<FilterState>({
-    college_id: location.state?.collegeId || "",
-    radius_km: 2,
-    property_type: "",
-    gender: "",
-    budget_min: "",
-    budget_max: "",
-    availability_status: "",
-    amenities: [],
-    sort: "newest",
-  });
+/** Keeps typing local and commits after a pause, so URL updates never drop keystrokes. */
+function BudgetInput({ value, placeholder, onCommit }: {
+  value: string;
+  placeholder: string;
+  onCommit: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState(value);
+  const committed = useRef(value);
+  const commit = useRef(onCommit);
+  useEffect(() => { commit.current = onCommit; });
 
-  const [selectedCity, setSelectedCity] = useState(location.state?.city || "");
-  const [page, setPage] = useState(1);
+  // Follow outside changes (Clear, Back) but not the echo of our own commit
+  useEffect(() => {
+    if (value === committed.current) return;
+    committed.current = value;
+    setDraft(value);
+  }, [value]);
+
+  useEffect(() => {
+    if (draft === committed.current) return;
+    const timer = setTimeout(() => {
+      committed.current = draft;
+      commit.current(draft);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [draft]);
+
+  return (
+    <input
+      type="number"
+      min={0}
+      placeholder={placeholder}
+      value={draft}
+      onChange={(e) => setDraft(e.target.value)}
+      className="input-field !py-2.5"
+    />
+  );
+}
+
+export function DiscoverPage() {
+  const [params, setParams] = useSearchParams();
+  const selectedCity = params.get("city") || "";
+  const filters: FilterState = {
+    college_id: params.get("college_id") || "",
+    radius_km: Number(params.get("radius_km") || 2) || 2,
+    property_type: params.get("property_type") || "",
+    gender: params.get("gender") || "",
+    budget_min: params.get("budget_min") || "",
+    budget_max: params.get("budget_max") || "",
+    availability_status: params.get("availability_status") || "",
+    amenities: params.getAll("amenities"),
+    sort: params.get("sort") || "newest",
+  };
+  const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
   const [viewMode, setViewMode] = useState<"grid" | "map">("grid");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
   const mapRef = useRef<HTMLDivElement | null>(null);
@@ -64,6 +102,7 @@ export function DiscoverPage() {
   const filteredColleges = (collegesQuery.data ?? []).filter((c) => !selectedCity || c.city === selectedCity);
 
   const queryParams = {
+    city: selectedCity || undefined,
     college_id: filters.college_id || undefined,
     radius_km: filters.radius_km,
     property_type: filters.property_type || undefined,
@@ -87,38 +126,25 @@ export function DiscoverPage() {
   const total = propertiesQuery.data?.total ?? 0;
   const totalPages = Math.ceil(total / 12);
 
-  const toggleAmenity = (a: string) => {
-    setFilters((prev) => ({
-      ...prev,
-      amenities: prev.amenities.includes(a)
-        ? prev.amenities.filter((x) => x !== a)
-        : [...prev.amenities, a],
-    }));
-    setPage(1);
-  };
+  function handleFilterChange(key: keyof FilterState | "city" | "page", value: string | number | string[]) {
+    const next = new URLSearchParams(params);
+    next.delete("page");
+    next.delete(key);
+    if (key === "city") next.delete("college_id");
+    for (const item of Array.isArray(value) ? value : [value]) {
+      if (String(item)) next.append(key, String(item));
+    }
+    // Typing a budget should not add extra Back-button steps
+    setParams(next, { replace: key === "budget_min" || key === "budget_max" });
+  }
 
-  const handleFilterChange = useCallback(<K extends keyof FilterState>(key: K, val: FilterState[K]) => {
-    setFilters((prev) => ({ ...prev, [key]: val }));
-    setPage(1);
-  }, []);
-
-  const clearFilters = () => {
-    setFilters({
-      college_id: "",
-      radius_km: 2,
-      property_type: "",
-      gender: "",
-      budget_min: "",
-      budget_max: "",
-      availability_status: "",
-      amenities: [],
-      sort: "newest",
-    });
-    setSelectedCity("");
-    setPage(1);
-  };
+  const toggleAmenity = (value: string) => handleFilterChange("amenities",
+    filters.amenities.includes(value) ? filters.amenities.filter(a => a !== value) : [...filters.amenities, value]);
+  const clearFilters = () => setParams({});
+  const setPage = (value: number) => handleFilterChange("page", value);
 
   const activeFilterCount = [
+    selectedCity,
     filters.college_id,
     filters.property_type,
     filters.gender,
@@ -128,9 +154,10 @@ export function DiscoverPage() {
     ...filters.amenities,
   ].filter(Boolean).length;
 
+  const isLoading = propertiesQuery.isLoading;
   // Map effect
   useEffect(() => {
-    if (viewMode !== "map" || !mapRef.current) return;
+    if (viewMode !== "map" || isLoading || !mapRef.current) return;
     if (mapInstanceRef.current) {
       mapInstanceRef.current.remove();
       mapInstanceRef.current = null;
@@ -170,9 +197,7 @@ export function DiscoverPage() {
       map.remove();
       mapInstanceRef.current = null;
     };
-  }, [viewMode, items]);
-
-  const isLoading = propertiesQuery.isFetching;
+  }, [viewMode, items, isLoading]);
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--surface)" }}>
@@ -273,7 +298,7 @@ export function DiscoverPage() {
                     style={{ color: "var(--outline)" }}>City</span>
                   <select
                     value={selectedCity}
-                    onChange={(e) => { setSelectedCity(e.target.value); handleFilterChange("college_id", ""); }}
+                    onChange={(e) => handleFilterChange("city", e.target.value)}
                     className="input-field !py-2.5 !text-sm"
                   >
                     <option value="">All Cities</option>
@@ -379,12 +404,10 @@ export function DiscoverPage() {
                   <label className="block">
                     <span className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.1em]"
                       style={{ color: "var(--outline)" }}>Budget Min (₹/mo)</span>
-                    <input
-                      type="number"
+                    <BudgetInput
                       placeholder="e.g. 3000"
                       value={filters.budget_min}
-                      onChange={(e) => handleFilterChange("budget_min", e.target.value)}
-                      className="input-field !py-2.5"
+                      onCommit={(value) => handleFilterChange("budget_min", value)}
                     />
                   </label>
 
@@ -392,12 +415,10 @@ export function DiscoverPage() {
                   <label className="block">
                     <span className="mb-1.5 block text-[10px] font-black uppercase tracking-[0.1em]"
                       style={{ color: "var(--outline)" }}>Budget Max (₹/mo)</span>
-                    <input
-                      type="number"
+                    <BudgetInput
                       placeholder="e.g. 15000"
                       value={filters.budget_max}
-                      onChange={(e) => handleFilterChange("budget_max", e.target.value)}
-                      className="input-field !py-2.5"
+                      onCommit={(value) => handleFilterChange("budget_max", value)}
                     />
                   </label>
 
@@ -574,7 +595,7 @@ export function DiscoverPage() {
           <Reveal className="mt-10" delayMs={80}>
             <div className="flex items-center justify-center gap-3">
               <button
-                onClick={() => { setPage((p) => Math.max(1, p - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                onClick={() => { setPage(Math.max(1, page - 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 disabled={page === 1}
                 className="rounded-full px-5 py-2.5 text-sm font-bold transition-all disabled:opacity-40"
                 style={{ background: "var(--surface-container)", color: "var(--on-surface)" }}
@@ -601,7 +622,7 @@ export function DiscoverPage() {
                 })}
               </div>
               <button
-                onClick={() => { setPage((p) => Math.min(totalPages, p + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
+                onClick={() => { setPage(Math.min(totalPages, page + 1)); window.scrollTo({ top: 0, behavior: "smooth" }); }}
                 disabled={page === totalPages}
                 className="rounded-full px-5 py-2.5 text-sm font-bold transition-all disabled:opacity-40"
                 style={{ background: "var(--surface-container)", color: "var(--on-surface)" }}

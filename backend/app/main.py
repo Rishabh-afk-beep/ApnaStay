@@ -2,7 +2,9 @@ from contextlib import asynccontextmanager
 import os
 import threading
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from google.api_core.exceptions import DeadlineExceeded, ResourceExhausted, RetryError, ServiceUnavailable
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.api import api_router
@@ -28,6 +30,15 @@ app = FastAPI(
     redoc_url="/redoc" if settings.app_env != "production" else None,
     openapi_url="/openapi.json" if settings.app_env != "production" else None,
 )
+
+@app.exception_handler(ServiceUnavailable)
+@app.exception_handler(DeadlineExceeded)
+@app.exception_handler(ResourceExhausted)
+@app.exception_handler(RetryError)
+async def storage_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse({"detail": "Storage temporarily unavailable"}, status_code=503,
+                        headers={"Retry-After": "5", "Cache-Control": "no-store"})
+
 
 _origins = settings.cors_origins()
 _is_wildcard = _origins == ["*"]

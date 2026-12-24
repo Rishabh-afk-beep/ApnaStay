@@ -2,15 +2,10 @@ import math
 from typing import List
 
 from app.models.schemas.property import PropertyCard, PropertySearchQuery
-from app.repositories.college_repository import CollegeRepository
-from app.repositories.property_repository import PropertyRepository
+from app.services.public_data import get_cached_colleges, get_cached_live_listings
 
 
 class PropertyService:
-    def __init__(self) -> None:
-        self.property_repo = PropertyRepository()
-        self.college_repo = CollegeRepository()
-
     @staticmethod
     def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
         r = 6371.0
@@ -50,42 +45,43 @@ class PropertyService:
             items.sort(key=lambda x: x.created_at or "", reverse=True)
 
     def search(self, query: PropertySearchQuery) -> tuple[List[PropertyCard], int]:
-        """Returns (paginated items, total count before pagination)."""
-        if not query.college_id:
-            items = self.property_repo.search_all_live(
-                property_type=query.property_type,
-                gender=query.gender,
-            )
-            filtered = [item for item in items if self._matches_common_filters(item, query)]
-            self._sort_items(filtered, query.sort, default_nearest=False)
+        """Returns (paginated items, total count before pagination).
 
-            total = len(filtered)
-            start = (query.page - 1) * query.limit
-            return filtered[start : start + query.limit], total
-
-        # Single document lookup instead of scanning every active college
-        college = self.college_repo.get_by_id(query.college_id)
-        if college is None or college.status != "active":
+        Filters the cached listings in memory, so varying the filters never causes extra database reads.
+        """
+        colleges = {c.college_id: c for c in get_cached_colleges()}
+        city = (query.city or "").strip().casefold()
+        college = colleges.get(query.college_id) if query.college_id else None
+        if query.college_id and (college is None or (city and college.city.casefold() != city)):
             return [], 0
 
-        items = self.property_repo.search_live(query.college_id, query.property_type, query.gender)
-
         filtered: List[PropertyCard] = []
-        for item in items:
-            if not (item.latitude == 0.0 and item.longitude == 0.0):
-                distance = self._haversine_km(college.latitude, college.longitude, item.latitude, item.longitude)
-                if distance > query.radius_km:
+        for item in get_cached_live_listings():
+            if query.property_type and item.property_type != query.property_type:
+                continue
+            if query.gender and query.gender != "any" and item.gender not in (query.gender, "any", None):
+                continue
+
+            if college is not None:
+                if item.primary_college_id != college.college_id:
                     continue
-                item.distance_km = round(distance, 2)
-            elif query.radius_km < 9999:
-                # If coords aren't set and user filtered by strict radius, skip
-                continue
+                if not (item.latitude == 0.0 and item.longitude == 0.0):
+                    distance = self._haversine_km(college.latitude, college.longitude, item.latitude, item.longitude)
+                    if distance > query.radius_km:
+                        continue
+                    item.distance_km = round(distance, 2)
+                elif query.radius_km < 9999:
+                    # If coords aren't set and user filtered by strict radius, skip
+                    continue
+            elif city:
+                item_college = colleges.get(item.primary_college_id)
+                if item_college is None or item_college.city.casefold() != city:
+                    continue
 
-            if not self._matches_common_filters(item, query):
-                continue
-            filtered.append(item)
+            if self._matches_common_filters(item, query):
+                filtered.append(item)
 
-        self._sort_items(filtered, query.sort, default_nearest=True)
+        self._sort_items(filtered, query.sort, default_nearest=college is not None)
 
         total = len(filtered)
         start = (query.page - 1) * query.limit

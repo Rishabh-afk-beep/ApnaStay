@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Response, status
 from app.models.schemas.college import CollegeOut
 from app.repositories.college_repository import CollegeRepository
 from app.services.cache_service import CacheService
-from app.services.warmup_service import get_cached_colleges
+from app.services.public_data import get_cached_colleges
 
 router = APIRouter()
 repo = CollegeRepository()

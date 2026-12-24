@@ -1,14 +1,27 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export function SupportHub() {
   const [isOpen, setIsOpen] = useState(false);
+
+  const toggle = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!isOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        toggle.current?.focus();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [isOpen]);
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col items-end gap-3 font-sans">
       {/* Expanded Support Card */}
       {isOpen && (
         <div
-          className="w-[320px] rounded-3xl p-5 shadow-2xl animate-rise border"
+          className="w-[320px] max-w-[calc(100vw-3rem)] rounded-3xl p-5 shadow-2xl animate-rise border"
           style={{
             background: "var(--glass-bg)",
             backdropFilter: "blur(24px)",
@@ -98,6 +111,7 @@ export function SupportHub() {
           background: "var(--gradient-amber)",
           boxShadow: "var(--shadow-hover)",
         }}
+        ref={toggle} aria-expanded={isOpen}
         aria-label="Open support desk hub"
         type="button"
       >

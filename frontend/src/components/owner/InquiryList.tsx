@@ -1,4 +1,5 @@
 import type { InquiryOut } from "../../types";
+import { phoneWithCountryCode } from "../../lib/phone";
 
 interface InquiryListProps {
   inquiries: InquiryOut[];
@@ -20,15 +21,15 @@ export function InquiryList({ inquiries, propertyTitle }: InquiryListProps) {
             <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
               <p className="font-bold" style={{ color: "var(--on-surface)" }}>{inq.name}</p>
               <div className="flex gap-1.5 shrink-0">
-                <a href={`tel:${inq.phone}`}
+                <a href={`tel:+${phoneWithCountryCode(inq.phone)}`}
                   className="rounded-lg px-2 py-1 text-[10px] font-bold"
                   style={{ background: "rgba(59,130,246,0.1)", color: "#2563eb" }}>
                   📞 Call
                 </a>
-                <a href={`https://wa.me/91${inq.phone}?text=${encodeURIComponent(`Hi ${inq.name}, thanks for your inquiry about "${propertyTitle}" on NearMyColleges!`)}`}
+                <a href={`https://wa.me/${phoneWithCountryCode(inq.phone)}?text=${encodeURIComponent(`Hi ${inq.name}, thanks for your inquiry about "${propertyTitle}" on NearMyColleges!`)}`}
                   target="_blank" rel="noopener noreferrer"
-                  className="rounded-lg px-2 py-1 text-[10px] font-bold"
-                  style={{ background: "rgba(34,197,94,0.1)", color: "#16a34a" }}>
+                  className="rounded-lg px-2 py-1 text-[10px] font-bold text-green-800 dark:text-green-400"
+                  style={{ background: "rgba(34,197,94,0.1)" }}>
                   💬 WhatsApp
                 </a>
               </div>

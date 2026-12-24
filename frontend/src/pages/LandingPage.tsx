@@ -254,7 +254,10 @@ export function LandingPage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    navigate("/discover", { state: { city: selectedCity, collegeId: selectedCollege } });
+    const params = new URLSearchParams();
+    if (selectedCity) params.set("city", selectedCity);
+    if (selectedCollege) params.set("college_id", selectedCollege);
+    navigate({ pathname: "/discover", search: params.toString() });
   };
 
   const [isWaking, setIsWaking] = useState(false);
@@ -284,7 +287,7 @@ export function LandingPage() {
         <div className="hero-glow hero-glow-gold animate-float" style={{ width: 300, height: 300, bottom: 40, left: -40, animationDelay: "2s" }} />
         <div className="hero-glow hero-glow-warm animate-float" style={{ width: 200, height: 200, top: "40%", right: "30%", animationDelay: "4s" }} />
 
-        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-20 md:grid-cols-[1.3fr_1fr] md:py-28">
+        <div className="mx-auto grid max-w-6xl gap-12 px-6 py-8 sm:py-16 md:grid-cols-[1.3fr_1fr] md:py-28">
           <div className="animate-rise">
             <p
               className="mb-4 inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold uppercase tracking-widest"
@@ -298,7 +301,7 @@ export function LandingPage() {
               <span>✨</span> Student housing, upgraded
             </p>
             <h1
-              className="max-w-xl text-5xl font-black leading-[1.1] md:text-6xl"
+              className="max-w-xl text-4xl sm:text-5xl font-black leading-[1.1] md:text-6xl"
               style={{ color: "var(--on-surface)", letterSpacing: "-0.02em" }}
             >
               Find your next place near campus{" "}

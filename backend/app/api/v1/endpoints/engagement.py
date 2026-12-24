@@ -17,6 +17,7 @@ from app.repositories.engagement_repository import EngagementRepository
 from app.repositories.property_repository import PropertyRepository
 from app.repositories.user_repository import UserRepository
 from app.services.notification_service import send_inquiry_notification
+from app.services.rate_limit import rate_limit
 
 router = APIRouter()
 engagement_repo = EngagementRepository()
@@ -64,7 +65,7 @@ def list_recent_views(user: Annotated[UserProfile, Depends(get_current_user)]) -
     return engagement_repo.list_recent_views(user.uid)
 
 
-@router.post("/properties/{property_id}/inquiries")
+@router.post("/properties/{property_id}/inquiries", dependencies=[Depends(rate_limit("inquiry", 10, 600))])
 def create_inquiry(
     property_id: str,
     payload: InquiryCreate,
@@ -72,7 +73,7 @@ def create_inquiry(
     user: Annotated[UserProfile | None, Depends(get_optional_user)],
 ) -> InquiryOut:
     property_item = property_repo.get_by_id(property_id)
-    if property_item is None:
+    if property_item is None or property_item.visibility_status != "live":
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PROPERTY_NOT_FOUND", "message": "Property not found"},

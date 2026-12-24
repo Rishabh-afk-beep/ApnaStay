@@ -7,7 +7,8 @@ logger = logging.getLogger(__name__)
 def send_inquiry_notification(owner_phone: Optional[str], property_title: str, inquiry_name: str, inquiry_phone: str, inquiry_message: str):
     """
     Sends an SMS/WhatsApp notification to the property owner using Twilio.
-    Degrades to console logging if Twilio credentials are not set in the environment.
+    Skipped if Twilio credentials are not set in the environment.
+    Contact details and message text must never be written to the logs.
     """
     if not owner_phone:
         logger.warning(f"Cannot send notification for '{property_title}'. Owner phone is missing.")
@@ -37,10 +38,9 @@ def send_inquiry_notification(owner_phone: Optional[str], property_title: str, i
                 from_=from_number,
                 to=owner_phone
             )
-            logger.info(f"[Twilio] Sent notification to {owner_phone}. SID: {message.sid}")
+            logger.info("[Twilio] Sent inquiry notification. SID: %s", message.sid)
         except Exception as e:
-            logger.error(f"Failed to send Twilio notification: {e}")
-            logger.info(f"[Mock Notification] To: {owner_phone}\n{message_body}")
+            # Twilio error text can include the phone number, so log only the type
+            logger.error("[Twilio] Failed to send inquiry notification: %s", type(e).__name__)
     else:
-        # Fallback to console logging
-        logger.info(f"[Mock Notification] Twilio credentials not found. Would have sent to: {owner_phone}\n{message_body}")
+        logger.info("[Twilio] Credentials not set; inquiry notification skipped.")

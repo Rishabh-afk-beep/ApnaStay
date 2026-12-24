@@ -53,7 +53,7 @@ export function NavBar() {
         borderBottom: "1px solid var(--glass-border)",
       }}
     >
-      <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-2 min-[380px]:px-6 py-3">
         <Link to="/" className="flex items-center gap-2.5 group">
           <span
             className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-sm font-black transition-transform group-hover:scale-105"
@@ -65,7 +65,7 @@ export function NavBar() {
             N
           </span>
           <span
-            className="text-sm min-[380px]:text-base md:text-lg font-black tracking-tight hidden min-[320px]:inline-block"
+            className="text-sm min-[380px]:text-base md:text-lg font-black tracking-tight hidden min-[350px]:inline-block"
             style={{ color: "var(--on-surface)" }}
           >
             NearMyColleges
@@ -154,6 +154,7 @@ export function NavBar() {
 
       <div
         id="mobile-nav"
+        hidden={!mobileOpen}
         className={`overflow-hidden transition-all duration-300 ease-out md:hidden ${
           mobileOpen ? "max-h-96 opacity-100" : "max-h-0 opacity-0"
         }`}

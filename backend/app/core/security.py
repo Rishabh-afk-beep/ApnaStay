@@ -10,7 +10,8 @@ from app.core.config import get_settings
 def verify_firebase_token(token: str) -> Dict[str, Any]:
     settings = get_settings()
 
-    if settings.dev_auth_enabled:
+    # Dev tokens are signed with a known default secret, so never accept them in production
+    if settings.dev_auth_enabled and settings.app_env.lower() != "production":
         try:
             header = jwt.get_unverified_header(token)
         except Exception:

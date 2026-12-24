@@ -1,12 +1,19 @@
-from typing import List, Optional
+import re
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, BeforeValidator, Field, StringConstraints
+
+
+def _strip_phone_separators(value: object) -> object:
+    return re.sub(r"[\s\-()]", "", value) if isinstance(value, str) else value
 
 
 class InquiryCreate(BaseModel):
-    name: str
-    phone: str
-    message: Optional[str] = None
+    name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=100)]
+    phone: Annotated[
+        str, BeforeValidator(_strip_phone_separators), StringConstraints(pattern=r"^\+?[0-9]{10,15}$")
+    ]
+    message: Optional[Annotated[str, StringConstraints(max_length=2000)]] = None
     source: str = "listing_page"
 
 

@@ -16,11 +16,13 @@ get_settings.cache_clear()
 
 from app.main import app
 from app.services.cache_service import CacheService
+from app.services.rate_limit import reset_rate_limits
 
 
 @pytest.fixture(autouse=True)
 def reset_cache():
     CacheService().clear_all()
+    reset_rate_limits()
     yield
     CacheService().clear_all()
 

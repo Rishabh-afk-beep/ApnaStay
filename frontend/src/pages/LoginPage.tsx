@@ -29,11 +29,7 @@ const ROLE_BRANDING: Record<RoleType, {
     heroSub: "as Student",
     gradient: "var(--surface-container)",
     textColor: "var(--on-surface)",
-    stats: [
-      { value: "500+", label: "Verified Listings" },
-      { value: "50+", label: "Colleges" },
-      { value: "10K+", label: "Students" },
-    ],
+    stats: [],
   },
   owner: {
     label: "Property Owner",
@@ -44,7 +40,7 @@ const ROLE_BRANDING: Record<RoleType, {
     gradient: "var(--surface-container)",
     textColor: "var(--on-surface)",
     stats: [
-      { value: "3x", label: "Faster Occupancy" },
+      { value: "Free", label: "To List" },
       { value: "Direct", label: "Student Contact" },
     ],
   },
@@ -219,7 +215,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
               style={{ color: "var(--primary)", letterSpacing: "0.15em" }}>
               Welcome to NearMyColleges
             </p>
-            <h1 className="mt-3 text-4xl font-black" style={{ color: "var(--on-surface)" }}>
+            <h1 className="mt-3 text-3xl sm:text-4xl font-black" style={{ color: "var(--on-surface)" }}>
               How would you like to use NearMyColleges?
             </h1>
             <p className="mt-3 text-sm" style={{ color: "var(--on-surface-variant)" }}>
@@ -232,7 +228,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
               {/* Student Card */}
               <Link
                 to="/login/student"
-                className="group glass-card block p-8 text-left"
+                className="group glass-card block min-w-0 p-5 sm:p-8 text-left"
               >
                 <div
                   className="inline-flex h-16 w-16 items-center justify-center rounded-2xl text-3xl"
@@ -256,7 +252,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
               {/* Owner Card */}
               <Link
                 to="/login/owner"
-                className="group glass-card block p-8 text-left"
+                className="group glass-card block min-w-0 p-5 sm:p-8 text-left"
               >
                 <div
                   className="inline-flex h-16 w-16 items-center justify-center rounded-2xl text-3xl"
@@ -271,7 +267,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
                   List your PG, hostel, or flat. Manage availability, receive inquiries,
                   and connect with students looking for accommodation.
                 </p>
-                <div className="mt-5 flex items-center gap-2 text-sm font-bold" style={{ color: "#10b981" }}>
+                <div className="mt-5 flex items-center gap-2 text-sm font-bold text-emerald-700 dark:text-emerald-400">
                   Continue as Owner
                   <span className="transition-transform group-hover:translate-x-1">→</span>
                 </div>
@@ -403,7 +399,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
                     <div className="flex items-end justify-between">
                       <span className="text-xs font-bold uppercase tracking-widest" style={{ color: "var(--on-surface-variant)", letterSpacing: "0.05em" }}>Password</span>
                       {mode === "signin" && (
-                        <button type="button" onClick={handleResetPassword} disabled={busy} className="text-xs font-bold transition-all hover:opacity-80 disabled:opacity-50" style={{ color: role === "owner" ? "#10b981" : "var(--primary)" }}>
+                        <button type="button" onClick={handleResetPassword} disabled={busy} className={`text-xs font-bold transition-all hover:opacity-80 disabled:opacity-50 ${role === "owner" ? "text-emerald-700 dark:text-emerald-400" : ""}`} style={role === "owner" ? undefined : { color: "var(--primary)" }}>
                           Forgot password?
                         </button>
                       )}

@@ -38,7 +38,7 @@
   --on-surface: #1a1c1c;
   --on-surface-variant: #534434;
 
-  --outline: #867461;
+  --outline: #655443;
   --outline-variant: #d8c3ad;
 
   --inverse-surface: #2f3130;
@@ -104,7 +104,7 @@
   --on-surface: #ffffff; /* Crisp white text */
   --on-surface-variant: #a1a1aa; /* Zinc 400 */
 
-  --outline: rgba(255, 255, 255, 0.5); /* Used for subtitle/label text */
+  --outline: #b5b5bf; /* Used for subtitle/label text */
   --outline-variant: rgba(255, 255, 255, 0.12); /* Subtle borders */
 
   --inverse-surface: #ffffff;
@@ -661,4 +661,8 @@ img {
 .no-scrollbar {
   -ms-overflow-style: none;  /* IE and Edge */
   scrollbar-width: none;  /* Firefox */
+}
+
+.leaflet-container .leaflet-control-attribution a {
+  text-decoration: underline;
 }

@@ -1,3 +1,4 @@
+import { isAxiosError } from "axios";
 import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -16,13 +17,15 @@ const DefaultIcon = L.icon({
   tooltipAnchor: [16, -28],
 });
 L.Marker.prototype.options.icon = DefaultIcon;
-import { searchProperties, getPropertyDetail, getPropertyReviews, submitInquiry, submitReview, addShortlist, removeShortlist, listShortlists, recordView, getOptimizedImageUrl } from "../lib/api";
+import { searchProperties, getPropertyDetail, getPropertyReviews, submitInquiry, submitReview, addShortlist, removeShortlist, listShortlists, recordView, getApiErrorMessage, getOptimizedImageUrl } from "../lib/api";
 import { Helmet } from "react-helmet-async";
 import { Reveal } from "../components/ui/Reveal";
 import { ListingCard } from "../components/listings/ListingCard";
 import { useAuth } from "../lib/AuthContext";
 import { Link } from "react-router-dom";
 import { Icon } from "../lib/icons";
+import { escapePopupHtml } from "../lib/leafletHoverPopup";
+import { phoneWithCountryCode } from "../lib/phone";
 import type { PropertyCard } from "../types";
 
 export function PropertyDetailPage() {
@@ -120,7 +123,7 @@ export function PropertyDetailPage() {
     L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
       attribution: "© OpenStreetMap contributors",
     }).addTo(map);
-    L.marker([latitude, longitude]).addTo(map).bindPopup(title);
+    L.marker([latitude, longitude]).addTo(map).bindPopup(escapePopupHtml(title));
     mapInstanceRef.current = map;
 
     return () => { map.remove(); mapInstanceRef.current = null; };
@@ -143,12 +146,14 @@ export function PropertyDetailPage() {
   }
 
   if (propertyQuery.isError) {
+    const missing = isAxiosError(propertyQuery.error) && propertyQuery.error.response?.status === 404;
     return (
       <main className="mx-auto max-w-5xl px-6 py-20 text-center">
-        <div className="rounded-3xl p-32" style={{ background: "var(--surface-container-low)" }}>
+        <div className="rounded-3xl p-6 sm:p-16" style={{ background: "var(--surface-container-low)" }}>
           <Icon name="frown" className="w-16 h-16 mx-auto opacity-60 text-slate-400" />
-          <h1 className="mt-6 text-3xl font-black" style={{ color: "var(--on-surface)" }}>Property Not Found</h1>
-          <p className="mt-4 text-slate-500">This property may have been removed or the link is invalid.</p>
+          <h1 className="mt-6 text-3xl font-black" style={{ color: "var(--on-surface)" }}>{missing ? "Property Not Found" : "Unable to load property"}</h1>
+          <p className="mt-4 text-slate-500">{missing ? "This property may have been removed or the link is invalid." : "Check your connection and try again."}</p>
+          {!missing && <button className="btn-primary mt-4" onClick={() => propertyQuery.refetch()}>Retry</button>}
         </div>
       </main>
     );
@@ -190,6 +195,8 @@ export function PropertyDetailPage() {
                 {images.map((url, i) => (
                   <button
                     key={i}
+                    aria-label={`Show photo ${i + 1} of ${images.length}`}
+                    aria-pressed={selectedImg === i}
                     onClick={() => setSelectedImg(i)}
                     className="h-16 w-20 flex-shrink-0 overflow-hidden rounded-xl transition-all"
                     style={{
@@ -437,7 +444,7 @@ export function PropertyDetailPage() {
           )}
 
           {/* Video Tour */}
-          {property.video_tour_url && (
+          {property.video_tour_url && /^https?:\/\//i.test(property.video_tour_url) && (
             <Reveal delayMs={280}>
               <div className="glass-card-static p-6">
                 <h2 className="font-black" style={{ color: "var(--on-surface)" }}>
@@ -550,9 +557,19 @@ export function PropertyDetailPage() {
                     value={reviewForm.comment}
                     onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
                     placeholder="Share your experience..."
+                    aria-label="Your review"
+                    maxLength={2000}
                     className="input-field mt-3"
                     rows={3}
                   />
+                  <p className="mt-2 text-xs" style={{ color: "var(--outline)" }}>
+                    You can post one review per property. Posting again replaces your earlier one.
+                  </p>
+                  {reviewMutation.isError && (
+                    <p role="alert" className="mt-2 text-sm">
+                      {getApiErrorMessage(reviewMutation.error, "Unable to post your review. Please try again.")}
+                    </p>
+                  )}
                   <button
                     onClick={() => reviewMutation.mutate()}
                     disabled={reviewMutation.isPending || !reviewForm.comment}
@@ -567,7 +584,7 @@ export function PropertyDetailPage() {
                 {reviews.map((r) => (
                   <div key={r.review_id} className="rounded-xl p-4" style={{ background: "var(--surface-container-low)" }}>
                     <div className="flex items-center justify-between">
-                      <span className="font-bold" style={{ color: "var(--on-surface)" }}>{r.user_name || "Verified Student"}</span>
+                      <span className="font-bold" style={{ color: "var(--on-surface)" }}>{r.user_name || "Student"}</span>
                       <div className="flex">
                         {Array.from({ length: r.rating }).map((_, i) => (
                           <span key={i} style={{ color: "#F59E0B" }}>★</span>
@@ -611,7 +628,7 @@ export function PropertyDetailPage() {
                   {/* Owner Contact Buttons */}
                   {property.owner_contact && (
                     <a
-                      href={`tel:+91${property.owner_contact}`}
+                      href={`tel:+${phoneWithCountryCode(property.owner_contact)}`}
                       className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold transition hover:scale-[1.02]"
                       style={{ background: "var(--surface-container-low)", color: "var(--on-surface)", border: "1px solid var(--glass-border)" }}
                     >
@@ -620,11 +637,11 @@ export function PropertyDetailPage() {
                   )}
                   {property.owner_whatsapp && (
                     <a
-                      href={`https://wa.me/91${property.owner_whatsapp}?text=${encodeURIComponent(`Hi, I saw "${property.title}" on NearMyColleges and I'm interested.`)}`}
+                      href={`https://wa.me/${phoneWithCountryCode(property.owner_whatsapp)}?text=${encodeURIComponent(`Hi, I saw "${property.title}" on NearMyColleges and I'm interested.`)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold transition hover:scale-[1.02]"
-                      style={{ background: "rgba(34, 197, 94, 0.08)", color: "#16a34a", border: "1px solid rgba(34, 197, 94, 0.2)" }}
+                      className="flex w-full items-center justify-center gap-2 rounded-full py-3.5 text-sm font-bold transition hover:scale-[1.02] text-green-800 dark:text-green-400"
+                      style={{ background: "rgba(34, 197, 94, 0.08)", border: "1px solid rgba(34, 197, 94, 0.2)" }}
                     >
                       <Icon name="message" className="w-4 h-4 text-current" /> WhatsApp Owner
                     </a>
@@ -701,10 +718,9 @@ export function PropertyDetailPage() {
                 href={`https://wa.me/918152916235?text=${encodeURIComponent(`Hi, I saw "${property.title}" on NearMyColleges and I'm interested. Can you help me with more details?`)}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="block w-full rounded-full py-3.5 text-center text-sm font-bold transition flex items-center justify-center gap-2"
+                className="w-full rounded-full py-3.5 text-center text-sm font-bold transition flex items-center justify-center gap-2 text-green-800 dark:text-green-400"
                 style={{
                   background: "rgba(34, 197, 94, 0.08)",
-                  color: "#16a34a",
                   border: "1px solid rgba(34, 197, 94, 0.2)",
                 }}
               >
@@ -755,41 +771,46 @@ export function PropertyDetailPage() {
                 <p className="mt-2 font-bold">Inquiry sent successfully!</p>
               </div>
             ) : (
-              <div className="mt-5 space-y-3">
+              <form className="mt-5 space-y-3" onSubmit={(event) => { event.preventDefault(); inquiryMutation.mutate(); }}>
                 <input
                   value={inquiryForm.name}
                   onChange={(e) => setInquiryForm({ ...inquiryForm, name: e.target.value })}
+                  aria-label="Your name" required maxLength={100} pattern={".*\\S.*"} autoComplete="name"
                   placeholder="Your name"
                   className="input-field"
                 />
                 <input
                   value={inquiryForm.phone}
                   onChange={(e) => setInquiryForm({ ...inquiryForm, phone: e.target.value })}
+                  aria-label="Phone number" required type="tel" autoComplete="tel" pattern={"\\+?[\\s\\-]*([0-9][\\s\\-]*){10,15}"} title="Enter 10 to 15 digits, optionally starting with +"
                   placeholder="Phone number"
                   className="input-field"
                 />
                 <textarea
+                  aria-label="Message" maxLength={2000}
                   value={inquiryForm.message}
                   onChange={(e) => setInquiryForm({ ...inquiryForm, message: e.target.value })}
                   rows={3}
                   className="input-field"
                 />
+                {inquiryMutation.isError && <p role="alert">{getApiErrorMessage(inquiryMutation.error, "Unable to send your inquiry. Please try again.")}</p>}
                 <div className="flex gap-2 pt-1">
                   <button
-                    onClick={() => inquiryMutation.mutate()}
+                    type="submit"
                     disabled={inquiryMutation.isPending}
                     className="btn-primary flex-1 disabled:opacity-50"
                   >
                     {inquiryMutation.isPending ? "Sending..." : "Send Inquiry"}
                   </button>
                   <button
+                    type="button"
                     onClick={() => setShowInquiry(false)}
                     className="btn-ghost"
                   >
                     Cancel
                   </button>
                 </div>
-              </div>
+              </form>
             )}
           </div>
         </div>

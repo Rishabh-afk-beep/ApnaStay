@@ -1,24 +1,19 @@
-import hashlib
-import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
-from typing import List
 
 from app.models.schemas.analytics import PublicStatsOut
-from app.models.schemas.college import CollegeOut
 from app.models.schemas.common import PaginatedResponse
 from app.models.schemas.property import PropertyCard, PropertySearchQuery
 from app.repositories.analytics_repository import AnalyticsRepository
-from app.repositories.college_repository import CollegeRepository
 from app.repositories.firestore_client import get_firestore_client
 from app.services.cache_service import CacheService
 from app.services.property_service import PropertyService
+from app.services.public_data import get_cached_colleges
 
 logger = logging.getLogger(__name__)
 
 _cache = CacheService()
 _analytics_repo = AnalyticsRepository()
-_college_repo = CollegeRepository()
 _property_service = PropertyService()
 
 
@@ -49,44 +44,10 @@ def get_cached_public_stats() -> PublicStatsOut:
     return PublicStatsOut(**data)
 
 
-def get_cached_colleges() -> List[CollegeOut]:
-    """Return active colleges via Stale-While-Revalidate caching (1h fresh, 7d stale fallback)."""
-    cached = _cache.get_swr(
-        "cache:colleges:all",
-        lambda: [item.model_dump() for item in _college_repo.list_active()],
-        fresh_ttl=3600,
-        stale_ttl=604800,
-        cache_if=lambda items: isinstance(items, list) and len(items) > 0,
-    )
-    return [CollegeOut(**c) for c in cached]
-
-
-def search_cache_key(query: PropertySearchQuery) -> str:
-    query_json = json.dumps(query.model_dump(), sort_keys=True)
-    query_hash = hashlib.md5(query_json.encode()).hexdigest()
-    return f"cache:search:{query_hash}"
-
-
 def get_cached_search(query: PropertySearchQuery) -> PaginatedResponse[PropertyCard]:
-    """Return property search results via Stale-While-Revalidate caching (5m fresh, 1h stale)."""
-    cache_key = search_cache_key(query)
-
-    def _loader() -> dict:
-        items, total = _property_service.search(query)
-        return PaginatedResponse[PropertyCard](
-            items=items,
-            page=query.page,
-            limit=query.limit,
-            total=total,
-        ).model_dump()
-
-    cached = _cache.get_swr(
-        cache_key,
-        _loader,
-        fresh_ttl=300,
-        stale_ttl=3600,
-    )
-    return PaginatedResponse[PropertyCard](**cached)
+    """Return search results computed from the cached live listings."""
+    items, total = _property_service.search(query)
+    return PaginatedResponse[PropertyCard](items=items, page=query.page, limit=query.limit, total=total)
 
 
 def warm_public_caches() -> dict:
@@ -104,7 +65,6 @@ def warm_public_caches() -> dict:
 
     def _warm_default_searches() -> bool:
         get_cached_search(PropertySearchQuery(sort="newest", page=1, limit=20))
-        get_cached_search(PropertySearchQuery(sort="popular", page=1, limit=20))
         return True
 
     with ThreadPoolExecutor(max_workers=3) as pool:

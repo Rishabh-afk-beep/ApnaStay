@@ -59,6 +59,7 @@ def update_property(
         )
         
     cache.delete(f"cache:property:{property_id}")
+    cache.delete("cache:public:stats")
     cache.invalidate_pattern("cache:search:*")
     return updated
 

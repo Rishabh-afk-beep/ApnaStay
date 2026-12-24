@@ -1,6 +1,20 @@
-from typing import List, Optional
+import re
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field
+
+
+def _require_web_url(value: Optional[str]) -> Optional[str]:
+    """Allow only http(s) links, so a listing can never carry a javascript: or data: URL."""
+    value = (value or "").strip()
+    if not value or re.match(r"https?://", value, re.IGNORECASE):
+        return value or None
+    if re.match(r"[a-z][a-z0-9+.\-]*:", value, re.IGNORECASE):
+        raise ValueError("must be a web link starting with https://")
+    return f"https://{value}"
+
+
+WebUrl = Annotated[Optional[str], AfterValidator(_require_web_url)]
 
 
 class RoomOption(BaseModel):
@@ -97,6 +111,7 @@ class PropertyDetail(PropertyCard):
 
 
 class PropertySearchQuery(BaseModel):
+    city: Optional[str] = None
     college_id: Optional[str] = None
     radius_km: float = 2.0
     property_type: Optional[str] = None
@@ -133,7 +148,7 @@ class OwnerPropertyCreate(BaseModel):
     # Owner-provided contact & extras
     owner_contact: Optional[str] = None
     owner_whatsapp: Optional[str] = None
-    video_tour_url: Optional[str] = None
+    video_tour_url: WebUrl = None
     available_from: Optional[str] = None
     nearby_landmarks: Optional[str] = None
     maintenance_charge: Optional[int] = None
@@ -166,7 +181,7 @@ class OwnerPropertyUpdate(BaseModel):
     # Owner-provided contact & extras
     owner_contact: Optional[str] = None
     owner_whatsapp: Optional[str] = None
-    video_tour_url: Optional[str] = None
+    video_tour_url: WebUrl = None
     available_from: Optional[str] = None
     nearby_landmarks: Optional[str] = None
     maintenance_charge: Optional[int] = None
