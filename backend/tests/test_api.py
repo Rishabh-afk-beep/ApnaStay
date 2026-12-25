@@ -426,3 +426,19 @@ def test_search_is_bounded_and_reads_the_database_once(client, monkeypatch):
     for budget in range(30):
         assert client.get(url, params={"budget_min": budget}).status_code == 200
     assert len(reads) == 1
+
+
+def test_city_search_tolerates_stray_spaces_in_saved_colleges(client, monkeypatch):
+    from app.repositories.college_repository import _FALLBACK_COLLEGES
+
+    college = _FALLBACK_COLLEGES["sample-college-1"]
+    monkeypatch.setitem(college, "city", " Hyderabad ")
+    monkeypatch.setitem(college, "name", "Sample Engineering College ")
+    listed = {c["college_id"]: c for c in client.get("/api/v1/colleges").json()}["sample-college-1"]
+    assert (listed["city"], listed["name"]) == ("Hyderabad", "Sample Engineering College")
+    url = "/api/v1/properties/search"
+    expected = client.get(url, params={"college_id": "sample-college-1"}).json()["total"]
+    assert expected > 0
+    for city in ("Hyderabad", " Hyderabad "):
+        assert client.get(url, params={"city": city, "college_id": "sample-college-1"}).json()["total"] == expected
+        assert client.get(url, params={"city": city}).json()["total"] >= expected
