@@ -1,8 +1,11 @@
 import math
 from typing import List
 
-from app.models.schemas.property import PropertyCard, PropertySearchQuery
+from app.models.schemas.property import LiveListing, PropertyCard, PropertySearchQuery
 from app.services.public_data import get_cached_colleges, get_cached_live_listings
+
+# Owners, rooms and older clients use different words for the same thing
+_FULL = {"full", "occupied", "unavailable"}
 
 
 class PropertyService:
@@ -20,16 +23,26 @@ class PropertyService:
         return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
     @staticmethod
-    def _matches_common_filters(item: PropertyCard, query: PropertySearchQuery) -> bool:
-        if query.budget_min is not None and item.rent_max < query.budget_min:
+    def _matches_common_filters(item: LiveListing, query: PropertySearchQuery) -> bool:
+        is_full = item.availability_status in _FULL or item.vacant_rents == []
+        wants_full = query.availability_status in _FULL
+        if wants_full and not is_full:
             return False
-        if query.budget_max is not None and item.rent_min > query.budget_max:
-            return False
-        if query.amenities and not set(query.amenities).issubset(set(item.amenities)):
-            return False
-        if query.availability_status and item.availability_status != query.availability_status:
-            return False
-        return True
+        if query.availability_status and not wants_full:
+            if is_full or item.availability_status != query.availability_status:
+                return False
+
+        low = query.budget_min if query.budget_min is not None else 0
+        high = query.budget_max if query.budget_max is not None else math.inf
+        if item.vacant_rents is None or wants_full:
+            if item.rent_max < low or item.rent_min > high:
+                return False
+        elif low > 0 or high < math.inf:
+            # The budget has to fit a room that is actually free, not just the listing's price range
+            if not any(low <= rent <= high for rent in item.vacant_rents):
+                return False
+
+        return set(query.amenities).issubset(item.amenities)
 
     @staticmethod
     def _sort_items(items: List[PropertyCard], sort_by: str, default_nearest: bool = False) -> None:
@@ -55,7 +68,7 @@ class PropertyService:
         if query.college_id and (college is None or (city and college.city.casefold() != city)):
             return [], 0
 
-        filtered: List[PropertyCard] = []
+        filtered: List[LiveListing] = []
         for item in get_cached_live_listings():
             if query.property_type and item.property_type != query.property_type:
                 continue

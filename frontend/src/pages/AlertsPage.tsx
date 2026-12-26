@@ -1,9 +1,18 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { createAlert, deleteAlert, listAlerts, listColleges } from "../lib/api";
 import { Reveal } from "../components/ui/Reveal";
 import { AnimatedNumber } from "../components/ui/AnimatedNumber";
+import type { AlertOut } from "../types";
+
+function matchesUrl(search: AlertOut) {
+  const params = new URLSearchParams({ college_id: search.college_id, radius_km: String(search.radius_km) });
+  if (search.property_type) params.set("property_type", search.property_type);
+  if (search.budget_max) params.set("budget_max", String(search.budget_max));
+  return `/discover?${params}`;
+}
 
 export function AlertsPage() {
   const queryClient = useQueryClient();
@@ -51,22 +60,22 @@ export function AlertsPage() {
               className="text-xs font-bold uppercase tracking-widest"
               style={{ color: "rgba(255,255,255,0.60)", letterSpacing: "0.15em" }}
             >
-              Stay Updated
+              Your Searches
             </p>
             <h1 className="mt-2 text-3xl font-black text-white">
-              Listing Alerts
+              Saved Searches
             </h1>
             <p className="mt-2 text-sm" style={{ color: "rgba(255,255,255,0.75)" }}>
-              <AnimatedNumber value={items.length} /> active alerts — we&apos;ll notify you when new listings match
+              <AnimatedNumber value={items.length} /> saved. Open one to see the listings that match right now.
             </p>
           </div>
         </section>
       </Reveal>
 
-      {/* Create Alert */}
+      {/* Save a search */}
       <Reveal className="mt-8" delayMs={60}>
         <section className="glass-card-static p-7">
-          <h2 className="font-black" style={{ color: "var(--on-surface)" }}>Create New Alert</h2>
+          <h2 className="font-black" style={{ color: "var(--on-surface)" }}>Save a Search</h2>
           <div className="mt-4 grid gap-3 md:grid-cols-4">
             <select
               value={newAlert.college_id}
@@ -112,22 +121,22 @@ export function AlertsPage() {
             disabled={createMutation.isPending || !newAlert.college_id}
             className="btn-primary mt-5 disabled:opacity-50"
           >
-            {createMutation.isPending ? "Creating..." : "Create Alert"}
+            {createMutation.isPending ? "Saving..." : "Save Search"}
           </button>
         </section>
       </Reveal>
 
-      {/* Alerts List */}
+      {/* Saved searches */}
       <Reveal className="mt-8" delayMs={110}>
         {items.length === 0 && !alertsQuery.isLoading ? (
           <div
             className="rounded-3xl p-12 text-center"
             style={{ background: "var(--surface-container-low)" }}
           >
-            <p className="text-5xl">🔔</p>
-            <p className="mt-4 text-xl font-black" style={{ color: "var(--on-surface)" }}>No alerts yet</p>
+            <p className="text-5xl">🔖</p>
+            <p className="mt-4 text-xl font-black" style={{ color: "var(--on-surface)" }}>No saved searches yet</p>
             <p className="mt-2 text-sm" style={{ color: "var(--outline)" }}>
-              Set up alerts above to get notified about new listings
+              Save a search above to open it again in one tap
             </p>
           </div>
         ) : (
@@ -157,8 +166,11 @@ export function AlertsPage() {
                   </button>
                 </div>
                 <p className="mt-3 text-xs" style={{ color: "var(--outline)" }}>
-                  Created {new Date(alert.created_at).toLocaleDateString()}
+                  Saved {new Date(alert.created_at).toLocaleDateString()}
                 </p>
+                <Link to={matchesUrl(alert)} className="btn-primary mt-4 inline-block !px-5 !py-2 text-xs">
+                  View Matches
+                </Link>
               </article>
             ))}
           </div>

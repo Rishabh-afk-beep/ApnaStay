@@ -6,7 +6,13 @@ from uuid import uuid4
 from fastapi import HTTPException, status
 from google.cloud import firestore_v1
 
-from app.models.schemas.property import OwnerPropertyCreate, OwnerPropertyUpdate, PropertyCard, PropertyDetail
+from app.models.schemas.property import (
+    LiveListing,
+    OwnerPropertyCreate,
+    OwnerPropertyUpdate,
+    PropertyCard,
+    PropertyDetail,
+)
 from app.repositories.college_repository import CollegeRepository
 from app.repositories.firestore_client import get_firestore_client
 
@@ -156,6 +162,14 @@ def _send_back_for_review(current: Dict[str, Any], patch: Dict[str, Any]) -> Non
         patch["visibility_status"] = "hidden"
 
 
+def _require_rent_order(rent_min: int, rent_max: int) -> None:
+    if rent_min > rent_max:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail={"code": "INVALID_RENT_RANGE", "message": "Minimum rent cannot be more than maximum rent"},
+        )
+
+
 class PropertyRepository:
     @staticmethod
     def _normalize_common(raw: Dict[str, Any]) -> Dict[str, Any]:
@@ -187,22 +201,32 @@ class PropertyRepository:
         return PropertyCard(**data)
 
     @staticmethod
+    def _room_options(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Saved rooms, with the field names used by older listings mapped to the current ones."""
+        rooms = []
+        for room in raw.get("room_options") or []:
+            status_val = "available" if room.get("available", True) else "unavailable"
+            rooms.append(
+                {
+                    **room,
+                    "label": room.get("label", room.get("occupancy", "single")),
+                    "price": room.get("price", room.get("rent", 0)),
+                    "status": room.get("status", status_val),
+                }
+            )
+        return rooms
+
+    @staticmethod
+    def _to_live_listing(raw: Dict[str, Any]) -> LiveListing:
+        rooms = PropertyRepository._room_options(raw)
+        vacant = [r["price"] for r in rooms if r["status"] == "available" and r.get("available_count", 1) > 0]
+        data = PropertyRepository._normalize_common(raw)
+        return LiveListing(**{**data, "vacant_rents": vacant if rooms else None})
+
+    @staticmethod
     def _to_detail(raw: Dict[str, Any]) -> PropertyDetail:
         data = PropertyRepository._normalize_common(raw)
-
-        if "room_options" in data and isinstance(data["room_options"], list):
-            mapped_rooms = []
-            for room in data["room_options"]:
-                label = room.get("label", room.get("occupancy", "single"))
-                price = room.get("price", room.get("rent", 0))
-                status_val = "available" if room.get("available", True) else "unavailable"
-                mapped_room = dict(room)
-                mapped_room["label"] = label
-                mapped_room["price"] = price
-                mapped_room["status"] = mapped_room.get("status", status_val)
-                mapped_rooms.append(mapped_room)
-            data["room_options"] = mapped_rooms
-
+        data["room_options"] = PropertyRepository._room_options(raw)
         return PropertyDetail(**data)
 
     @staticmethod
@@ -262,7 +286,7 @@ class PropertyRepository:
 
     def search_all_live(
         self, property_type: Optional[str] = None, gender: Optional[str] = None
-    ) -> List[PropertyCard]:
+    ) -> List[LiveListing]:
         """Return all live properties regardless of college — for global discovery."""
         client = get_firestore_client()
         if client is None:
@@ -275,7 +299,7 @@ class PropertyRepository:
                 items = [i for i in items if i.get("property_type") == property_type]
             if gender and gender != "any":
                 items = [i for i in items if i.get("gender") in (gender, "any", None)]
-            return [self._to_card(i) for i in items]
+            return [self._to_live_listing(i) for i in items]
 
         query = client.collection("properties").where(filter=firestore_v1.FieldFilter("visibility_status", "==", "live"))
         docs = list(query.stream())
@@ -287,7 +311,7 @@ class PropertyRepository:
                 continue
             if gender and gender != "any" and data.get("gender") not in (gender, "any", None):
                 continue
-            results.append(self._to_card(data))
+            results.append(self._to_live_listing(data))
         return results
 
     def get_by_id(self, property_id: str) -> Optional[PropertyCard]:
@@ -343,6 +367,7 @@ class PropertyRepository:
         return [self._to_detail(doc.to_dict()) for doc in docs]
 
     def create_for_owner(self, owner_uid: str, payload: OwnerPropertyCreate) -> PropertyDetail:
+        _require_rent_order(payload.rent_min, payload.rent_max)
         now = self._now_iso()
         distance_km = self._validate_and_compute_distance(
             payload.primary_college_id, payload.latitude, payload.longitude
@@ -427,6 +452,8 @@ class PropertyRepository:
             if computed is not None:
                 patch["distance_km"] = computed
 
+            if "rent_min" in patch or "rent_max" in patch:
+                _require_rent_order(patch.get("rent_min", current["rent_min"]), patch.get("rent_max", current["rent_max"]))
             _send_back_for_review(current, patch)
             patch["updated_at"] = self._now_iso()
             ref.update(patch)
@@ -444,6 +471,8 @@ class PropertyRepository:
         if computed is not None:
             patch["distance_km"] = computed
 
+        if "rent_min" in patch or "rent_max" in patch:
+            _require_rent_order(patch.get("rent_min", current["rent_min"]), patch.get("rent_max", current["rent_max"]))
         _send_back_for_review(current, patch)
         patch["updated_at"] = self._now_iso()
         current.update(patch)

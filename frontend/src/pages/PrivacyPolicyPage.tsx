@@ -95,7 +95,7 @@ export function PrivacyPolicyPage() {
               <li>Create and manage your account and authenticate you securely via Firebase.</li>
               <li>Display relevant property listings based on your college and search preferences.</li>
               <li>Facilitate communication between students and property owners for booking inquiries.</li>
-              <li>Send you alerts for new listings matching your saved preferences (only if you enable Alerts).</li>
+              <li>Keep the searches you choose to save, so you can open their matches again.</li>
               <li>Improve and personalise the Platform experience.</li>
               <li>Communicate platform updates, changes to Terms, or important notices.</li>
               <li>Comply with legal obligations.</li>
@@ -133,7 +133,7 @@ export function PrivacyPolicyPage() {
                 <strong style={{ color: "var(--on-surface)" }}>Essential Cookies:</strong> Firebase authentication uses cookies to manage your login session securely. These are strictly necessary for the Platform to function.
               </li>
               <li>
-                <strong style={{ color: "var(--on-surface)" }}>Analytics Cookies:</strong> We use Google Analytics (gtag.js) to understand how visitors interact with the Platform — including page views, session duration, and general traffic patterns. Google Analytics sets cookies such as <code style={{ background: "var(--surface-container)", padding: "0.1em 0.4em", borderRadius: "4px", fontSize: "0.85em" }}>_ga</code> and <code style={{ background: "var(--surface-container)", padding: "0.1em 0.4em", borderRadius: "4px", fontSize: "0.85em" }}>_ga_*</code> to distinguish unique users. This data is anonymised and used solely to improve the Platform.
+                <strong style={{ color: "var(--on-surface)" }}>Analytics Cookies:</strong> Only if you accept, we use Google Analytics (gtag.js) to understand how visitors interact with the Platform — including page views, session duration, and general traffic patterns. Google Analytics sets cookies such as <code style={{ background: "var(--surface-container)", padding: "0.1em 0.4em", borderRadius: "4px", fontSize: "0.85em" }}>_ga</code> and <code style={{ background: "var(--surface-container)", padding: "0.1em 0.4em", borderRadius: "4px", fontSize: "0.85em" }}>_ga_*</code> to distinguish unique users. This data is anonymised and used solely to improve the Platform. You can change your choice at any time using Cookie Settings at the bottom of any page.
               </li>
               <li>
                 <strong style={{ color: "var(--on-surface)" }}>Local Storage:</strong> We use browser localStorage to remember your theme preference (dark/light mode).
@@ -169,7 +169,7 @@ export function PrivacyPolicyPage() {
               <li><strong style={{ color: "var(--on-surface)" }}>Access:</strong> Request a copy of the personal data we hold about you.</li>
               <li><strong style={{ color: "var(--on-surface)" }}>Correction:</strong> Update or correct inaccurate information from your Profile page.</li>
               <li><strong style={{ color: "var(--on-surface)" }}>Deletion:</strong> Request deletion of your account and associated data by contacting us.</li>
-              <li><strong style={{ color: "var(--on-surface)" }}>Withdrawal of Consent:</strong> Disable email alerts or notifications from your Profile settings at any time.</li>
+              <li><strong style={{ color: "var(--on-surface)" }}>Withdrawal of Consent:</strong> Change your analytics choice at any time using Cookie Settings at the bottom of any page.</li>
             </ul>
             <p className="mt-3">
               To exercise these rights, email us at{" "}

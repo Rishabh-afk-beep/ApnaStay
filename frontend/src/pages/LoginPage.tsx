@@ -1,9 +1,10 @@
 import { useState, useEffect } from "react";
-import { Navigate, Link } from "react-router-dom";
+import { Navigate, Link, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 
 import { useAuth } from "../lib/AuthContext";
 import { listColleges, getPublicStats, getApiErrorMessage } from "../lib/api";
+import { loginState, returnPath } from "../lib/returnTo";
 import { Reveal } from "../components/ui/Reveal";
 
 type RoleType = "student" | "owner" | "admin";
@@ -35,7 +36,7 @@ const ROLE_BRANDING: Record<RoleType, {
     label: "Property Owner",
     icon: "🏠",
     desc: "List your PG, hostel, or flat for students",
-    heroTitle: "Reach thousands\nof students",
+    heroTitle: "Reach students\nnear campus",
     heroSub: "as Property Owner",
     gradient: "var(--surface-container)",
     textColor: "var(--on-surface)",
@@ -58,6 +59,7 @@ const ROLE_BRANDING: Record<RoleType, {
 
 export function LoginPage({ forceRole }: LoginPageProps) {
   const { firebaseUser, profile, loading, loginWithEmail, signUpWithEmail, resetPassword, loginWithGoogle, register, logout } = useAuth();
+  const location = useLocation();
   const role: RoleType = forceRole ?? "student";
   const [mode, setMode] = useState<AuthMode>("signin");
   const [step, setStep] = useState<"auth" | "register">("auth");
@@ -78,9 +80,9 @@ export function LoginPage({ forceRole }: LoginPageProps) {
     branding = {
       ...branding,
       stats: [
-        { value: `${statsQuery.data.verified_listings}+`, label: "Verified Listings" },
-        { value: `${statsQuery.data.colleges_covered}+`, label: "Colleges" },
-        { value: `${statsQuery.data.students_active}+`, label: "Students" },
+        { value: String(statsQuery.data.verified_listings), label: "Verified Listings" },
+        { value: String(statsQuery.data.colleges_covered), label: "Colleges" },
+        { value: String(statsQuery.data.students_active), label: "Students" },
       ],
     };
   }
@@ -132,6 +134,8 @@ export function LoginPage({ forceRole }: LoginPageProps) {
   // Redirect if already authenticated WITH THE CORRECT ROLE
   if (!loading && firebaseUser && profile) {
     if (!forceRole || profile.role === forceRole) {
+      const back = returnPath(location);
+      if (back) return <Navigate to={back} replace />;
       if (profile.role === "admin") return <Navigate to="/admin" replace />;
       if (profile.role === "owner") return <Navigate to="/owner" replace />;
       return <Navigate to="/discover" replace />;
@@ -228,6 +232,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
               {/* Student Card */}
               <Link
                 to="/login/student"
+                state={loginState(location)}
                 className="group glass-card block min-w-0 p-5 sm:p-8 text-left"
               >
                 <div
@@ -241,7 +246,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed" style={{ color: "var(--on-surface-variant)" }}>
                   Search for PGs, flats, hostels, and single rooms near your college.
-                  Save listings, set alerts, and contact owners directly.
+                  Save listings and searches, and contact owners directly.
                 </p>
                 <div className="mt-5 flex items-center gap-2 text-sm font-bold" style={{ color: "var(--primary)" }}>
                   Continue as Student
@@ -252,6 +257,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
               {/* Owner Card */}
               <Link
                 to="/login/owner"
+                state={loginState(location)}
                 className="group glass-card block min-w-0 p-5 sm:p-8 text-left"
               >
                 <div
@@ -347,7 +353,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
 
             {/* Back link for non-admin */}
             {!isAdmin && (
-              <Link to="/login" className="mb-5 inline-flex items-center gap-1 text-sm font-semibold"
+              <Link to="/login" state={loginState(location)} className="mb-5 inline-flex items-center gap-1 text-sm font-semibold"
                 style={{ color: "var(--on-surface-variant)" }}>
                 ← Choose different role
               </Link>
@@ -377,7 +383,7 @@ export function LoginPage({ forceRole }: LoginPageProps) {
                 {!isAdmin && (
                   <p className="mt-2 text-sm" style={{ color: "var(--on-surface-variant)" }}>
                     {role === "student"
-                      ? "Access listings, save favorites, and set alerts for new rooms near your campus."
+                      ? "Save your favorite listings and searches, and contact owners near your campus."
                       : "Publish properties, track inquiries, and manage availability from your dashboard."}
                   </p>
                 )}

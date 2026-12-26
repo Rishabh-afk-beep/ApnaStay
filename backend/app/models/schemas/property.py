@@ -1,7 +1,7 @@
 import re
-from typing import Annotated, List, Optional
+from typing import Annotated, List, Literal, Optional
 
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, Field, field_validator
 
 
 def _require_web_url(value: Optional[str]) -> Optional[str]:
@@ -16,6 +16,11 @@ def _require_web_url(value: Optional[str]) -> Optional[str]:
 
 WebUrl = Annotated[Optional[str], AfterValidator(_require_web_url)]
 
+# Only for data sent by owners: older saved listings must still load
+Rent = Annotated[int, Field(gt=0, le=10_000_000)]
+Charge = Annotated[int, Field(ge=0, le=10_000_000)]
+Availability = Literal["available", "limited", "occupied", "full", "unavailable"]
+
 
 class RoomOption(BaseModel):
     option_id: str = ""
@@ -24,6 +29,12 @@ class RoomOption(BaseModel):
     deposit: Optional[int] = None
     available_count: int = 0
     status: str = "available"
+
+
+class RoomOptionInput(RoomOption):
+    price: Rent
+    deposit: Optional[Charge] = None
+    available_count: int = Field(default=0, ge=0, le=10_000)
 
 
 class PropertyMetadata(BaseModel):
@@ -91,6 +102,12 @@ class PropertyCard(BaseModel):
     updated_at: Optional[str] = None
 
 
+class LiveListing(PropertyCard):
+    """A card plus what search needs to know about its rooms. Never sent to visitors."""
+
+    vacant_rents: Optional[List[int]] = None  # None when the owner listed no separate rooms
+
+
 class PropertyDetail(PropertyCard):
     description: Optional[str] = None
     food_menu: Optional[str] = None
@@ -133,9 +150,9 @@ class OwnerPropertyCreate(BaseModel):
     address_text: str
     latitude: float
     longitude: float
-    rent_min: int
-    rent_max: int
-    security_deposit: int
+    rent_min: Rent
+    rent_max: Rent
+    security_deposit: Charge
     amenities: List[str] = Field(default_factory=list)
     gender: Optional[str] = None
     food_available: bool = False
@@ -143,7 +160,7 @@ class OwnerPropertyCreate(BaseModel):
     rules: Optional[str] = None
     image_urls: List[str] = Field(default_factory=list)
     cover_image_url: Optional[str] = None
-    room_options: List[RoomOption] = Field(default_factory=list)
+    room_options: List[RoomOptionInput] = Field(default_factory=list)
     metadata: Optional[PropertyMetadata] = None
     # Owner-provided contact & extras
     owner_contact: Optional[str] = None
@@ -151,8 +168,8 @@ class OwnerPropertyCreate(BaseModel):
     video_tour_url: WebUrl = None
     available_from: Optional[str] = None
     nearby_landmarks: Optional[str] = None
-    maintenance_charge: Optional[int] = None
-    notice_period_days: Optional[int] = None
+    maintenance_charge: Optional[Charge] = None
+    notice_period_days: Optional[int] = Field(default=None, ge=0, le=3650)
     preferred_tenant: Optional[str] = None
 
 
@@ -165,18 +182,18 @@ class OwnerPropertyUpdate(BaseModel):
     latitude: Optional[float] = None
     longitude: Optional[float] = None
     distance_km: Optional[float] = None
-    rent_min: Optional[int] = None
-    rent_max: Optional[int] = None
-    security_deposit: Optional[int] = None
+    rent_min: Optional[Rent] = None
+    rent_max: Optional[Rent] = None
+    security_deposit: Optional[Charge] = None
     amenities: Optional[List[str]] = None
-    availability_status: Optional[str] = None
+    availability_status: Optional[Availability] = None
     gender: Optional[str] = None
     food_available: Optional[bool] = None
     food_menu: Optional[str] = None
     rules: Optional[str] = None
     image_urls: Optional[List[str]] = None
     cover_image_url: Optional[str] = None
-    room_options: Optional[List[RoomOption]] = None
+    room_options: Optional[List[RoomOptionInput]] = None
     metadata: Optional[PropertyMetadata] = None
     # Owner-provided contact & extras
     owner_contact: Optional[str] = None
@@ -184,6 +201,29 @@ class OwnerPropertyUpdate(BaseModel):
     video_tour_url: WebUrl = None
     available_from: Optional[str] = None
     nearby_landmarks: Optional[str] = None
-    maintenance_charge: Optional[int] = None
-    notice_period_days: Optional[int] = None
+    maintenance_charge: Optional[Charge] = None
+    notice_period_days: Optional[int] = Field(default=None, ge=0, le=3650)
     preferred_tenant: Optional[str] = None
+
+    @field_validator(
+        "title",
+        "property_type",
+        "primary_college_id",
+        "latitude",
+        "longitude",
+        "rent_min",
+        "rent_max",
+        "security_deposit",
+        "amenities",
+        "availability_status",
+        "food_available",
+        "image_urls",
+        "room_options",
+        mode="before",
+    )
+    @classmethod
+    def _required_when_sent(cls, value: object) -> object:
+        """Leaving a field out keeps it. Saving null would make the listing, and any search it is in, unreadable."""
+        if value is None:
+            raise ValueError("must not be empty")
+        return value

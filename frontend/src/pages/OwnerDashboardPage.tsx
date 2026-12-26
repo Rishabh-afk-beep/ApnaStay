@@ -367,7 +367,7 @@ export function OwnerDashboardPage() {
     }
   };
 
-  const buildMetadata = (): PropertyMetadata | undefined => {
+  const buildMetadata = (): PropertyMetadata => {
     const m: PropertyMetadata = {};
     const pt = form.property_type;
     if (pt === "pg" || pt === "hostel") {
@@ -402,7 +402,7 @@ export function OwnerDashboardPage() {
     if (meta.size_sqft)    m.size_sqft    = Number(meta.size_sqft);
     if (meta.parking_type) m.parking_type = meta.parking_type;
     if (meta.water_supply) m.water_supply = meta.water_supply;
-    return Object.keys(m).length > 0 ? m : undefined;
+    return m;
   };
 
   const submitCreate = (event: FormEvent) => {
@@ -423,6 +423,7 @@ export function OwnerDashboardPage() {
     const resolvedLat = Number(form.latitude) || selectedCollege?.latitude || 0;
     const resolvedLng = Number(form.longitude) || selectedCollege?.longitude || 0;
 
+    // Send emptied fields too: leaving one out would keep its old value when editing
     const payload: OwnerPropertyCreatePayload = {
       title:               form.title,
       property_type:       form.property_type,
@@ -437,21 +438,21 @@ export function OwnerDashboardPage() {
       amenities:           amenitiesArr,
       gender:              form.gender || undefined,
       food_available:      form.food_available,
-      food_menu:           form.food_menu  || undefined,
-      rules:               form.rules      || undefined,
+      food_menu:           form.food_menu,
+      rules:               form.rules,
       image_urls:          imageUrls,
-      cover_image_url:     imageUrls[0]    || undefined,
-      room_options:        builtRoomOptions.length > 0 ? builtRoomOptions : undefined,
+      cover_image_url:     imageUrls[0] ?? "",
+      room_options:        builtRoomOptions,
       metadata:            buildMetadata(),
       // New optional fields
-      owner_contact:       form.owner_contact    || undefined,
-      owner_whatsapp:      form.owner_whatsapp   || undefined,
-      available_from:      form.available_from   || undefined,
-      video_tour_url:      form.video_tour_url   || undefined,
-      nearby_landmarks:    form.nearby_landmarks || undefined,
-      maintenance_charge:  form.maintenance_charge ? Number(form.maintenance_charge) : undefined,
-      notice_period_days:  form.notice_period_days ? Number(form.notice_period_days) : undefined,
-      preferred_tenant:    form.preferred_tenant !== "any" ? form.preferred_tenant : undefined,
+      owner_contact:       form.owner_contact,
+      owner_whatsapp:      form.owner_whatsapp,
+      available_from:      form.available_from,
+      video_tour_url:      form.video_tour_url,
+      nearby_landmarks:    form.nearby_landmarks,
+      maintenance_charge:  form.maintenance_charge ? Number(form.maintenance_charge) : null,
+      notice_period_days:  form.notice_period_days ? Number(form.notice_period_days) : null,
+      preferred_tenant:    form.preferred_tenant,
     };
 
     if (editingPropertyId) {
@@ -775,7 +776,7 @@ export function OwnerDashboardPage() {
                           <div className="flex flex-col gap-1">
                             <label className="text-[10px] font-bold uppercase" style={{ color: "var(--outline)" }}>Rent ₹/mo *</label>
                             <input
-                              type="number" placeholder="e.g. 7500"
+                              type="number" placeholder="e.g. 7500" required min="1"
                               value={opt.price}
                               onChange={(e) => updateRoomOption(opt.id, "price", e.target.value)}
                               className="input-field !py-2 !px-3 !text-xs"
@@ -784,7 +785,7 @@ export function OwnerDashboardPage() {
                           <div className="flex flex-col gap-1">
                             <label className="text-[10px] font-bold uppercase" style={{ color: "var(--outline)" }}>Deposit ₹</label>
                             <input
-                              type="number" placeholder="e.g. 10000"
+                              type="number" placeholder="e.g. 10000" min="0"
                               value={opt.deposit}
                               onChange={(e) => updateRoomOption(opt.id, "deposit", e.target.value)}
                               className="input-field !py-2 !px-3 !text-xs"
@@ -845,27 +846,27 @@ export function OwnerDashboardPage() {
               <div className="grid gap-4 md:grid-cols-3">
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--outline)" }}>Min Rent ₹/mo *</label>
-                  <input type="number" className="input-field" placeholder="e.g. 6000" required
+                  <input type="number" className="input-field" placeholder="e.g. 6000" required min="1"
                     value={form.rent_min} onChange={(e) => setForm({ ...form, rent_min: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--outline)" }}>Max Rent ₹/mo *</label>
-                  <input type="number" className="input-field" placeholder="e.g. 12000" required
+                  <input type="number" className="input-field" placeholder="e.g. 12000" required min={form.rent_min || "1"}
                     value={form.rent_max} onChange={(e) => setForm({ ...form, rent_max: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--outline)" }}>Security Deposit ₹ *</label>
-                  <input type="number" className="input-field" placeholder="e.g. 10000" required
+                  <input type="number" className="input-field" placeholder="e.g. 10000" required min="0"
                     value={form.security_deposit} onChange={(e) => setForm({ ...form, security_deposit: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--outline)" }}>Maintenance Charge ₹/mo</label>
-                  <input type="number" className="input-field" placeholder="e.g. 500 (optional)"
+                  <input type="number" className="input-field" placeholder="e.g. 500 (optional)" min="0"
                     value={form.maintenance_charge} onChange={(e) => setForm({ ...form, maintenance_charge: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <label className="text-xs font-bold uppercase tracking-wide" style={{ color: "var(--outline)" }}>Notice Period (days)</label>
-                  <input type="number" className="input-field" placeholder="e.g. 30 (optional)"
+                  <input type="number" className="input-field" placeholder="e.g. 30 (optional)" min="0"
                     value={form.notice_period_days} onChange={(e) => setForm({ ...form, notice_period_days: e.target.value })} />
                 </div>
                 <div className="flex flex-col gap-1">
@@ -1196,7 +1197,10 @@ export function OwnerDashboardPage() {
 
             {(createMutation.isError || updateMutation.isError) && (
               <p className="text-sm text-center" style={{ color: "var(--error)" }}>
-                Something went wrong. Please check all required fields and try again.
+                {getApiErrorMessage(
+                  createMutation.error ?? updateMutation.error,
+                  "Something went wrong. Please check all required fields and try again.",
+                )}
               </p>
             )}
           </form>

@@ -1,5 +1,6 @@
-import { Navigate, Outlet } from "react-router-dom";
+import { Navigate, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../../lib/AuthContext";
+import { loginState } from "../../lib/returnTo";
 
 interface ProtectedRouteProps {
   role?: "student" | "owner" | "admin";
@@ -8,6 +9,7 @@ interface ProtectedRouteProps {
 
 export function ProtectedRoute({ role, children }: ProtectedRouteProps) {
   const { profile, loading } = useAuth();
+  const location = useLocation();
 
   if (loading) {
     return (
@@ -18,7 +20,7 @@ export function ProtectedRoute({ role, children }: ProtectedRouteProps) {
   }
 
   if (!profile) {
-    return <Navigate to="/login" replace />;
+    return <Navigate to="/login" state={loginState(location)} replace />;
   }
 
   if (role && profile.role !== role) {

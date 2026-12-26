@@ -1,6 +1,10 @@
+import hashlib
+import json
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Tuple
 from uuid import uuid4
+
+from google.api_core.exceptions import AlreadyExists
 
 from app.models.schemas.engagement import (
     AlertCreate,
@@ -97,9 +101,12 @@ class EngagementRepository:
         owner_uid: Optional[str],
         student_uid: Optional[str],
         payload: InquiryCreate,
-    ) -> InquiryOut:
+    ) -> Tuple[InquiryOut, bool]:
+        """Save an inquiry. Returns it with False if the same one was already sent today (a retry or double tap)."""
+        now = self._now()
+        same = [now[:10], property_id, student_uid, payload.name, payload.phone, payload.message]
         item = InquiryOut(
-            inquiry_id=f"inquiry_{uuid4().hex[:10]}",
+            inquiry_id=f"inquiry_{hashlib.sha256(json.dumps(same).encode()).hexdigest()[:32]}",
             property_id=property_id,
             owner_uid=owner_uid,
             student_uid=student_uid,
@@ -107,16 +114,23 @@ class EngagementRepository:
             phone=payload.phone,
             message=payload.message,
             source=payload.source,
-            created_at=self._now(),
+            created_at=now,
         )
 
         client = get_firestore_client()
         if client is None:
+            saved = next((i for i in _FALLBACK_INQUIRIES if i.inquiry_id == item.inquiry_id), None)
+            if saved:
+                return saved, False
             _FALLBACK_INQUIRIES.append(item)
-            return item
+            return item, True
 
-        client.collection("inquiries").document(item.inquiry_id).set(item.model_dump())
-        return item
+        ref = client.collection("inquiries").document(item.inquiry_id)
+        try:
+            ref.create(item.model_dump())
+        except AlreadyExists:
+            return InquiryOut(**ref.get().to_dict()), False
+        return item, True
 
     def create_alert(self, user_uid: str, payload: AlertCreate) -> AlertOut:
         now = self._now()

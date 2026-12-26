@@ -78,12 +78,14 @@ def create_inquiry(
             status_code=status.HTTP_404_NOT_FOUND,
             detail={"code": "PROPERTY_NOT_FOUND", "message": "Property not found"},
         )
-    inquiry = engagement_repo.create_inquiry(
+    inquiry, is_new = engagement_repo.create_inquiry(
         property_id=property_id,
         owner_uid=property_item.owner_uid,
         student_uid=user.uid if user else None,
         payload=payload,
     )
+    if not is_new:
+        return inquiry
 
     owner = user_repo.get_by_uid(property_item.owner_uid) if property_item.owner_uid else None
     owner_phone = owner.phone if owner else None

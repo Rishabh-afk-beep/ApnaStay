@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { openCookieSettings } from "../../lib/cookieConsent";
 
 export function SiteFooter() {
   return (
@@ -23,7 +24,7 @@ export function SiteFooter() {
               <span className="text-xl font-black tracking-tight" style={{ color: "var(--on-surface)" }}>NearMyColleges</span>
             </div>
             <p className="mt-4 max-w-xs text-sm leading-7" style={{ color: "var(--on-surface-variant)" }}>
-              India's most trusted student housing platform. Find verified PGs, flats &amp; hostels near your campus — zero broker fees.
+              Find admin-reviewed PGs, flats &amp; hostels near your campus and contact owners directly — zero broker fees.
             </p>
 
             {/* Trust badges */}
@@ -74,7 +75,7 @@ export function SiteFooter() {
           <FooterCol title="Explore">
             <FooterLink to="/discover">🔍 Discover Listings</FooterLink>
             <FooterLink to="/shortlists">❤️ Saved Listings</FooterLink>
-            <FooterLink to="/alerts">🔔 My Alerts</FooterLink>
+            <FooterLink to="/alerts">🔖 Saved Searches</FooterLink>
           </FooterCol>
 
           {/* For Owners */}
@@ -107,6 +108,7 @@ export function SiteFooter() {
           <div className="flex gap-5 text-xs flex-wrap justify-center sm:justify-end" style={{ color: "var(--on-surface-variant)" }}>
               <Link to="/privacy-policy" className="transition-colors hover:opacity-70">Privacy Policy</Link>
               <Link to="/terms-of-service" className="transition-colors hover:opacity-70">Terms of Service</Link>
+              <button type="button" onClick={openCookieSettings} className="transition-colors hover:opacity-70">Cookie Settings</button>
               <a href="mailto:support@nearmycolleges.in" className="transition-colors hover:opacity-70">Contact Support</a>
           </div>
         </div>

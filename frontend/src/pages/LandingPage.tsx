@@ -272,10 +272,10 @@ export function LandingPage() {
 
   const showStatsSkeleton = isLoading && !stats;
   const liveStats = [
-    { label: "Verified Listings", value: showStatsSkeleton ? null : `${stats?.verified_listings ?? 0}+`, icon: "🏠" },
-    { label: "Colleges Covered", value: showStatsSkeleton ? null : `${stats?.colleges_covered ?? 0}+`, icon: "🎓" },
-    { label: "Students Trust Us", value: showStatsSkeleton ? null : `${(stats?.students_active ?? 0).toLocaleString()}+`, icon: "💛" },
-    { label: "Cities Active", value: showStatsSkeleton ? null : `${stats?.cities_active ?? 0}+`, icon: "📍" },
+    { label: "Verified Listings", value: showStatsSkeleton ? null : String(stats?.verified_listings ?? 0), icon: "🏠" },
+    { label: "Colleges Covered", value: showStatsSkeleton ? null : String(stats?.colleges_covered ?? 0), icon: "🎓" },
+    { label: "Students Signed Up", value: showStatsSkeleton ? null : (stats?.students_active ?? 0).toLocaleString(), icon: "💛" },
+    { label: "Cities Active", value: showStatsSkeleton ? null : String(stats?.cities_active ?? 0), icon: "📍" },
   ];
 
   return (

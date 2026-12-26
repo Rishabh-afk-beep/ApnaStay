@@ -289,7 +289,7 @@ def test_dev_tokens_are_rejected_in_production(client, monkeypatch):
         raise ValueError("not a Firebase token")
 
     monkeypatch.setattr(firebase_auth, "verify_id_token", reject)
-    headers = {"Authorization": f"Bearer {_dev_token('admin1', 'admin')}"}
+    headers = {"Authorization": f"Bearer {_dev_token('admin_demo', 'admin')}"}
     assert client.get("/api/v1/admin/listings/pending", headers=headers).status_code == 200
     monkeypatch.setattr(get_settings(), "app_env", "production")
     assert client.get("/api/v1/admin/listings/pending", headers=headers).status_code == 401
@@ -442,3 +442,138 @@ def test_city_search_tolerates_stray_spaces_in_saved_colleges(client, monkeypatc
     for city in ("Hyderabad", " Hyderabad "):
         assert client.get(url, params={"city": city, "college_id": "sample-college-1"}).json()["total"] == expected
         assert client.get(url, params={"city": city}).json()["total"] >= expected
+
+
+def test_removed_accounts_keep_no_role(client):
+    # The token still says admin/owner, but there is no stored profile any more
+    assert client.get("/api/v1/admin/properties", headers=_auth("ghost", "admin")).status_code == 403
+    assert client.get("/api/v1/owner/properties", headers=_auth("ghost", "owner")).status_code == 403
+    assert client.get("/api/v1/me", headers=_auth("ghost", "admin")).json()["role"] == "student"
+
+
+def test_budget_search_only_counts_free_rooms(client):
+    def room(price, status="available", count=1):
+        return {"label": "Room", "price": price, "status": status, "available_count": count}
+
+    rent = {"rent_min": 5000, "rent_max": 15000}
+    partly = _live_listing(client, **rent, room_options=[room(5000, "occupied"), room(7000, count=0), room(15000)])
+    full = _live_listing(client, **rent, room_options=[room(5000, "occupied"), room(15000, "reserved")])
+    no_rooms = _live_listing(client, **rent)
+    occupied = _live_listing(client, **rent)
+    client.patch(
+        f"/api/v1/owner/properties/{occupied}",
+        headers=_auth("owner_demo", "owner"),
+        json={"availability_status": "occupied"},
+    )
+
+    def found(**params):
+        body = client.get("/api/v1/properties/search", params={"limit": 50, **params}).json()
+        assert all("vacant_rents" not in item for item in body["items"])
+        return {i["property_id"] for i in body["items"]} & {partly, full, no_rooms, occupied}
+
+    assert found() == {partly, full, no_rooms, occupied}
+    assert found(budget_max=6000) == {no_rooms, occupied}
+    assert found(budget_min=8000, budget_max=10000) == {no_rooms, occupied}
+    assert found(budget_min=14000) == {partly, no_rooms, occupied}
+    assert found(availability_status="available") == {partly, no_rooms}
+    for word in ("full", "occupied", "unavailable"):
+        assert found(availability_status=word) == {full, occupied}
+    assert found(availability_status="full", budget_max=6000) == {full, occupied}
+
+
+def test_owner_rents_are_validated(client):
+    property_id = _live_listing(client)
+    url, owner = f"/api/v1/owner/properties/{property_id}", _auth("owner_demo", "owner")
+    good_room = {"label": "Single", "price": 7000}
+    for bad in (
+        {"rent_min": -5, "rent_max": -10},
+        {"rent_min": 0},
+        {"rent_min": 9000},  # above the saved maximum of 8000
+        {"security_deposit": -1},
+        {"room_options": [{**good_room, "price": 0}]},
+        {"room_options": [{**good_room, "available_count": -1}]},
+        {"availability_status": "whatever"},
+        # null would make the listing unreadable and break search for every visitor
+        {"rent_min": None},
+        {"amenities": None},
+        {"room_options": None},
+    ):
+        assert client.patch(url, headers=owner, json=bad).status_code == 422, bad
+    base = {"title": "T", "property_type": "pg", "primary_college_id": "sample-college-1", "address_text": "A"}
+    base |= {"latitude": 17.386, "longitude": 78.487, "security_deposit": 0}
+    created = client.post("/api/v1/owner/properties", headers=owner, json={**base, "rent_min": 9, "rent_max": 8})
+    assert created.status_code == 422
+    assert "Minimum rent" in created.json()["detail"]["message"]
+    assert client.get("/api/v1/properties/search").status_code == 200
+    # Every room option and optional charge can be removed again
+    assert client.patch(url, headers=owner, json={"room_options": [good_room], "maintenance_charge": 5}).status_code == 200
+    cleared = client.patch(url, headers=owner, json={"room_options": [], "maintenance_charge": None}).json()
+    assert (cleared["room_options"], cleared["maintenance_charge"]) == ([], None)
+
+
+def test_resending_an_inquiry_saves_and_notifies_once(client, monkeypatch):
+    from app.api.v1.endpoints import engagement
+
+    notified = []
+    monkeypatch.setattr(engagement, "send_inquiry_notification", lambda **kwargs: notified.append(kwargs))
+    property_id = _live_listing(client)
+    url, body = f"/api/v1/properties/{property_id}/inquiries", {"name": "Asha", "phone": "9000000000", "message": "Hi"}
+
+    def send(uid="dup1", **changes):
+        response = client.post(url, headers=_auth(uid, "student"), json={**body, **changes})
+        assert response.status_code == 200
+        return response.json()["inquiry_id"]
+
+    first = send()
+    assert send() == first
+    assert send(phone="90000 00000") == first
+    assert len({first, send(message="Is it still free?"), send(uid="dup2")}) == 3
+    saved = client.get(f"/api/v1/owner/properties/{property_id}/inquiries", headers=_auth("owner_demo", "owner")).json()
+    assert (len(saved), len(notified)) == (3, 3)
+
+
+def test_duplicate_inquiry_in_firestore_returns_the_saved_one(monkeypatch):
+    from unittest.mock import Mock
+    from google.api_core.exceptions import AlreadyExists
+    from app.models.schemas.engagement import InquiryCreate
+    from app.repositories import engagement_repository
+
+    client = Mock()
+    monkeypatch.setattr(engagement_repository, "get_firestore_client", lambda: client)
+    ref = client.collection.return_value.document.return_value
+    args = ("p1", "owner", "student", InquiryCreate(name="Asha", phone="9000000000"))
+    repo = engagement_repository.EngagementRepository()
+    saved, is_new = repo.create_inquiry(*args)
+    assert is_new
+    ref.create.side_effect = AlreadyExists("exists")
+    ref.get.return_value.to_dict.return_value = saved.model_dump()
+    assert repo.create_inquiry(*args) == (saved, False)
+
+
+def test_upload_errors_reveal_nothing_internal(client, monkeypatch):
+    from app.services import upload_service
+
+    def upload():
+        return client.post(
+            "/api/v1/media/photo",
+            headers=_auth("owner_demo", "owner"),
+            files={"file": ("a.jpg", b"x", "image/jpeg")},
+        )
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("Unknown API key 12345")
+
+    monkeypatch.setattr(upload_service, "_configure_cloudinary", lambda: True)
+    monkeypatch.setattr(upload_service.cloudinary.uploader, "upload", fail)
+    response = upload()
+    assert response.status_code == 502
+    assert "12345" not in response.text and "loudinary" not in response.text
+    # Without storage, production says so instead of saving a placeholder picture
+    monkeypatch.setattr(upload_service, "_configure_cloudinary", lambda: False)
+    monkeypatch.setattr(get_settings(), "app_env", "production")
+    from firebase_admin import auth as firebase_auth
+    from app.repositories import user_repository
+
+    monkeypatch.setattr(firebase_auth, "verify_id_token", lambda token: {"uid": "owner_demo"})
+    monkeypatch.setattr(user_repository, "get_firestore_client", lambda: None)
+    assert upload().status_code == 503

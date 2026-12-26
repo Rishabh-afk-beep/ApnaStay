@@ -1,6 +1,6 @@
 import { isAxiosError } from "axios";
 import { useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
@@ -26,10 +26,12 @@ import { Link } from "react-router-dom";
 import { Icon } from "../lib/icons";
 import { escapePopupHtml } from "../lib/leafletHoverPopup";
 import { phoneWithCountryCode } from "../lib/phone";
+import { loginState } from "../lib/returnTo";
 import type { PropertyCard } from "../types";
 
 export function PropertyDetailPage() {
   const { propertyId } = useParams<{ propertyId: string }>();
+  const location = useLocation();
   const queryClient = useQueryClient();
   const mapRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
@@ -678,6 +680,7 @@ export function PropertyDetailPage() {
                     </div>
                     <Link
                       to="/login"
+                      state={loginState(location)}
                       className="btn-primary block w-full text-center"
                     >
                       <Icon name="user" className="inline w-4 h-4 mr-1.5" /> Login to Contact Owner
@@ -693,7 +696,7 @@ export function PropertyDetailPage() {
                     <div className="space-y-1 mt-2">
                       <p className="text-xs flex items-center gap-2" style={{ color: "var(--on-surface-variant)" }}><Icon name="message" className="w-3.5 h-3.5" /> Send direct inquiry to owner</p>
                       <p className="text-xs flex items-center gap-2" style={{ color: "var(--on-surface-variant)" }}><Icon name="heart" className="w-3.5 h-3.5" /> Save to shortlist</p>
-                      <p className="text-xs flex items-center gap-2" style={{ color: "var(--on-surface-variant)" }}><Icon name="message" className="w-3.5 h-3.5" /> Get a response within 24 hours</p>
+                      <p className="text-xs flex items-center gap-2" style={{ color: "var(--on-surface-variant)" }}><Icon name="message" className="w-3.5 h-3.5" /> Call or WhatsApp the owner, where provided</p>
                       <p className="text-xs flex items-center gap-2" style={{ color: "var(--on-surface-variant)" }}><Icon name="security" className="w-3.5 h-3.5" /> Platform-verified listing</p>
                     </div>
                   </div>

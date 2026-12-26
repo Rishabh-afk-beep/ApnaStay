@@ -119,8 +119,8 @@ export interface OwnerPropertyCreatePayload {
   video_tour_url?: string;
   available_from?: string;
   nearby_landmarks?: string;
-  maintenance_charge?: number;
-  notice_period_days?: number;
+  maintenance_charge?: number | null;
+  notice_period_days?: number | null;
   preferred_tenant?: string;
 }
 

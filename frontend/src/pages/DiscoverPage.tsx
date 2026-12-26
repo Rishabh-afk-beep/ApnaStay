@@ -91,6 +91,12 @@ export function DiscoverPage() {
     amenities: params.getAll("amenities"),
     sort: params.get("sort") || "newest",
   };
+  // Saved searches and the slider can use distances outside the usual choices
+  const distanceOptions = [2, 5, 10, 15];
+  if (filters.radius_km < 9999 && !distanceOptions.includes(filters.radius_km)) {
+    distanceOptions.push(filters.radius_km);
+    distanceOptions.sort((a, b) => a - b);
+  }
   const page = Math.max(1, parseInt(params.get("page") || "1", 10) || 1);
   const [viewMode, setViewMode] = useState<"grid" | "map">("grid");
   const [filtersExpanded, setFiltersExpanded] = useState(false);
@@ -334,10 +340,7 @@ export function DiscoverPage() {
                       onChange={(e) => handleFilterChange("radius_km", Number(e.target.value))}
                       className="input-field !py-2.5 !text-sm"
                     >
-                      <option value={2}>&lt; 2 km</option>
-                      <option value={5}>&lt; 5 km</option>
-                      <option value={10}>&lt; 10 km</option>
-                      <option value={15}>&lt; 15 km</option>
+                      {distanceOptions.map((km) => <option key={km} value={km}>&lt; {km} km</option>)}
                       <option value={9999}>Any Distance</option>
                     </select>
                   </label>

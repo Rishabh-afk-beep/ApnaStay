@@ -353,7 +353,7 @@ export function AdminDashboardPage() {
           {[
             { label: "Total Shortlists", value: analyticsQuery.data?.total_shortlists ?? 0, icon: "❤️", iconBg: "rgba(244,63,94,0.15)" },
             { label: "Total Reviews",    value: analyticsQuery.data?.total_reviews ?? 0,    icon: "⭐", iconBg: "rgba(234,179,8,0.15)" },
-            { label: "Active Alerts",    value: analyticsQuery.data?.total_alerts ?? 0,     icon: "🔔", iconBg: "rgba(168,85,247,0.15)" },
+            { label: "Saved Searches",   value: analyticsQuery.data?.total_alerts ?? 0,     icon: "🔔", iconBg: "rgba(168,85,247,0.15)" },
           ].map((stat) => (
             <article
               key={stat.label}

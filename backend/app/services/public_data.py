@@ -3,7 +3,7 @@
 from typing import List
 
 from app.models.schemas.college import CollegeOut
-from app.models.schemas.property import PropertyCard
+from app.models.schemas.property import LiveListing
 from app.repositories.college_repository import CollegeRepository
 from app.repositories.property_repository import PropertyRepository
 from app.services.cache_service import CacheService
@@ -25,7 +25,7 @@ def get_cached_colleges() -> List[CollegeOut]:
     return [CollegeOut(**c) for c in cached]
 
 
-def get_cached_live_listings() -> List[PropertyCard]:
+def get_cached_live_listings() -> List[LiveListing]:
     """Return every live listing (5m fresh, 1h stale). Cleared by the "cache:search:*" invalidations."""
     cached = _cache.get_swr(
         "cache:search:live",
@@ -33,4 +33,4 @@ def get_cached_live_listings() -> List[PropertyCard]:
         fresh_ttl=300,
         stale_ttl=3600,
     )
-    return [PropertyCard(**p) for p in cached]
+    return [LiveListing(**p) for p in cached]

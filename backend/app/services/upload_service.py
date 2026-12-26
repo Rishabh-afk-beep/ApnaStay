@@ -15,7 +15,7 @@ MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 
 def _configure_cloudinary() -> bool:
     settings = get_settings()
-    if not settings.cloudinary_cloud_name:
+    if not (settings.cloudinary_cloud_name and settings.cloudinary_api_key and settings.cloudinary_api_secret):
         return False
     cloudinary.config(
         cloud_name=settings.cloudinary_cloud_name,
@@ -30,13 +30,16 @@ async def upload_image(file: UploadFile, folder: str = "nearmycolleges") -> Imag
     if file.content_type and not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="Only image uploads are supported")
 
-    contents = await file.read()
+    contents = await file.read(MAX_UPLOAD_BYTES + 1)
     if len(contents) == 0:
         raise HTTPException(status_code=400, detail="Empty file received")
     if len(contents) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="Image size exceeds 5MB limit")
 
     if not _configure_cloudinary():
+        if get_settings().app_env.lower() == "production":
+            logger.error("Cloudinary not configured — uploads are unavailable")
+            raise HTTPException(status_code=503, detail="Photo uploads are temporarily unavailable. Please try again later.")
         logger.warning("Cloudinary not configured — returning placeholder")
         return ImageUploadResponse(
             url=f"https://placehold.co/800x600/f59e0b/ffffff?text={file.filename or 'image'}",
@@ -68,9 +71,8 @@ async def upload_image(file: UploadFile, folder: str = "nearmycolleges") -> Imag
             format=result["format"],
         )
     except Exception as e:
-        error_msg = str(e)
-        logger.error("Cloudinary upload FAILED: %s", error_msg)
+        logger.error("Cloudinary upload FAILED: %s", e)
         raise HTTPException(
-            status_code=500,
-            detail=f"Cloudinary error: {error_msg}",
-        )
+            status_code=502,
+            detail="This photo could not be uploaded. Check that it is a normal image (JPG or PNG) and try again.",
+        ) from e

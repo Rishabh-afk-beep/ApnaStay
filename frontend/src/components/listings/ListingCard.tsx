@@ -1,14 +1,16 @@
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Heart, Home, MapPin, User, Utensils, Star, Flame, Sparkles } from "lucide-react";
 
 import type { PropertyCard } from "../../types";
 import { addShortlist, removeShortlist, listShortlists, getOptimizedImageUrl, getPropertyDetail } from "../../lib/api";
 import { useAuth } from "../../lib/AuthContext";
+import { loginState } from "../../lib/returnTo";
 
 export function ListingCard({ listing }: { listing: PropertyCard }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const { firebaseUser } = useAuth();
 
   const shortlistsQuery = useQuery({
@@ -47,7 +49,7 @@ export function ListingCard({ listing }: { listing: PropertyCard }) {
   const handleShortlistClick = (e: React.MouseEvent) => {
     e.stopPropagation();
     if (!firebaseUser) {
-      navigate("/login");
+      navigate("/login", { state: loginState(location) });
       return;
     }
     shortlistMutation.mutate(shortlisted);

@@ -31,13 +31,11 @@ def get_optional_user(
             )
         return stored
 
-    # Fallback to token claims for unregistered users
-    role_value = payload.get("role", UserRole.student.value)
-    role = UserRole(role_value) if role_value in UserRole._value2member_map_ else UserRole.student
-
+    # No stored profile means no privileges. The token can still carry the role of a profile
+    # that was since removed, so its role claim must never be trusted.
     return UserProfile(
         uid=uid,
-        role=role,
+        role=UserRole.student,
         status=UserStatus.active,
         name=payload.get("name"),
         phone=payload.get("phone_number"),

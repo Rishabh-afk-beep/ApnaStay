@@ -10,6 +10,9 @@ os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = ""
 os.environ["FIREBASE_SERVICE_ACCOUNT_B64"] = ""
 os.environ["DEV_AUTH_ENABLED"] = "true"
 os.environ["REDIS_URL"] = ""
+# Never let a test reach the real photo storage account through a local .env
+for _key in ("CLOUDINARY_CLOUD_NAME", "CLOUDINARY_API_KEY", "CLOUDINARY_API_SECRET"):
+    os.environ[_key] = ""
 
 from app.core.config import get_settings
 get_settings.cache_clear()

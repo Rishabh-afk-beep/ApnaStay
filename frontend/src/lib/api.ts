@@ -80,6 +80,7 @@ export function getApiErrorMessage(err: unknown, fallback = "Something went wron
   if (axios.isAxiosError(err)) {
     const detail = err.response?.data?.detail;
     if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) return fallback; // field-by-field validation errors, not readable text
     if (detail && typeof detail === "object" && "message" in detail && typeof detail.message === "string") {
       return detail.message;
     }

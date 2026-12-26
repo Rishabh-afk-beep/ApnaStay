@@ -203,7 +203,7 @@ export function SearchFilters({ onApply }: SearchFiltersProps) {
               <select value={availabilityStatus} onChange={(e) => setAvailabilityStatus(e.target.value)} className="input-field mt-2">
                 <option value="">Any Time</option>
                 <option value="available">Available Immediately</option>
-                <option value="unavailable">Currently Full (Waitlist)</option>
+                <option value="full">Currently Full (Waitlist)</option>
               </select>
             </label>
           </div>

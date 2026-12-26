@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { ThemeToggle } from "../ui/ThemeToggle";
 import { useAuth } from "../../lib/AuthContext";
+import { loginState } from "../../lib/returnTo";
 
 function navLinkClass(isActive: boolean) {
   return [
@@ -25,6 +26,7 @@ function mobileNavLinkClass(isActive: boolean) {
 export function NavBar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { profile, firebaseUser } = useAuth();
+  const location = useLocation();
 
   const isLoggedIn = Boolean(firebaseUser);
   const isOwner = profile?.role === "owner";
@@ -36,7 +38,7 @@ export function NavBar() {
     ...(isLoggedIn
       ? [
           { to: "/shortlists", label: "Saved" },
-          { to: "/alerts", label: "Alerts" },
+          { to: "/alerts", label: "Saved Searches" },
         ]
       : []),
     ...(isOwner ? [{ to: "/owner", label: "Owner" }] : []),
@@ -103,6 +105,7 @@ export function NavBar() {
           ) : (
             <Link
               to="/login"
+              state={loginState(location)}
               className="btn-primary ml-2 !px-5 !py-2 text-xs"
             >
               Login
@@ -128,6 +131,7 @@ export function NavBar() {
           ) : (
             <Link
               to="/login"
+              state={loginState(location)}
               className="rounded-full px-4 py-1.5 text-xs font-black transition-all hover:scale-105"
               style={{ background: "var(--gradient-amber)", color: "var(--on-primary)" }}
               onClick={() => setMobileOpen(false)}
@@ -194,6 +198,7 @@ export function NavBar() {
             ) : (
               <NavLink
                 to="/login"
+                state={loginState(location)}
                 onClick={() => setMobileOpen(false)}
                 className={({ isActive }) => mobileNavLinkClass(isActive)}
                 style={({ isActive }) =>

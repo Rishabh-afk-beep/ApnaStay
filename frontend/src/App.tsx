@@ -39,7 +39,7 @@ const pageMetadata: Record<string, [string, string]> = {
   "/admin-login": ["Administrator Sign In", "Sign in to manage NearMyColleges."],
   "/profile": ["Profile", "Manage your account details."],
   "/shortlists": ["Shortlist", "View and compare your saved properties."],
-  "/alerts": ["Rental Alerts", "Manage your saved rental alerts."],
+  "/alerts": ["Saved Searches", "Save a rental search and open its current matches."],
   "/owner": ["Owner Dashboard", "Manage property listings and inquiries."],
   "/admin": ["Admin Dashboard", "Review listings and marketplace activity."],
   "/admin/colleges": ["Manage Colleges", "Manage campuses in the rental directory."],
